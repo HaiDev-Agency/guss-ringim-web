@@ -1,4 +1,4 @@
-import { ENV } from './core_config.js';
+import { ENV, syncSessionAcrossTabs, clearAllSessionStorage } from './core_config.js';
 
 export const ApiGateway = {
 
@@ -6,17 +6,42 @@ export const ApiGateway = {
         return `${ENV.API_BASE_URL}/api`;
     },
 
+    parseErrorPayload(rawText, fallbackStatus) {
+        if (!rawText) return `HTTP Error ${fallbackStatus}`;
+        try {
+            const parsed = JSON.parse(rawText);
+            return parsed.message || parsed.error || rawText;
+        } catch (_) {
+            return rawText;
+        }
+    },
+
+    isPublicAuthEndpoint(endpoint) {
+        return endpoint.startsWith('/auth/staff-login')
+            || endpoint.startsWith('/auth/login')
+            || endpoint.startsWith('/auth/register')
+            || endpoint.startsWith('/auth/student-login')
+            || endpoint.startsWith('/auth/verify-identity')
+            || endpoint.startsWith('/auth/recover')
+            || endpoint.startsWith('/auth/emergency-recovery')
+            || endpoint === '/alumni/login'
+            || endpoint === '/alumni/register'
+            || endpoint === '/alumni/forgot-password'
+            || endpoint === '/alumni/reset-password';
+    },
+
     async request(endpoint, options = {}) {
+        syncSessionAcrossTabs();
         const token = sessionStorage.getItem('guss_access_token');
+        const isPublicAuth = this.isPublicAuthEndpoint(endpoint);
 
         const headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
-            'ngrok-skip-browser-warning': 'true',
             ...options.headers
         };
-
-        if (token) {
+        if (ENV.isStaging) headers['ngrok-skip-browser-warning'] = 'true';
+        if (token && !isPublicAuth) {
             headers['Authorization'] = `Bearer ${token}`;
         }
 
@@ -26,13 +51,13 @@ export const ApiGateway = {
                 headers
             });
 
-            const isAuthRoute = endpoint.startsWith('/auth/')
-                || endpoint.includes('/login')
+            const isAuthFlow = isPublicAuth
                 || endpoint.includes('/change-password')
-                || endpoint.includes('/forgot-password')
-                || endpoint.includes('/reset-password');
+                || endpoint.includes('/update-password')
+                || endpoint.includes('/activate-account')
+                || endpoint.includes('/activate-password');
 
-            if (response.status === 401 && !isAuthRoute) {
+            if (response.status === 401 && !isAuthFlow) {
                 this.triggerSecurityLockout("Session expired or invalid token detected.");
                 return null;
             }
@@ -79,12 +104,17 @@ export const ApiGateway = {
     },
 
     async sendFormData(endpoint, method, formData) {
+        syncSessionAcrossTabs();
         const token = sessionStorage.getItem('guss_access_token');
+        const isPublicAuth = this.isPublicAuthEndpoint(endpoint);
+
         const headers = {
-            'Accept': 'application/json',
-            'ngrok-skip-browser-warning': 'true'
+            'Accept': 'application/json'
         };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
+        if (ENV.isStaging) headers['ngrok-skip-browser-warning'] = 'true';
+        if (token && !isPublicAuth) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
 
         try {
             const response = await fetch(`${this.baseURL}${endpoint}`, {
@@ -93,9 +123,7 @@ export const ApiGateway = {
                 body: formData
             });
 
-            const isAuthRoute = endpoint.startsWith('/auth/') || endpoint.includes('/login') || endpoint.includes('/register');
-
-            if (response.status === 401 && !isAuthRoute) {
+            if (response.status === 401 && !isPublicAuth) {
                 this.triggerSecurityLockout("Session expired or invalid token detected.");
                 return null;
             }
@@ -127,11 +155,10 @@ export const ApiGateway = {
     },
 
     async getBlob(endpoint, acceptMime = 'application/pdf') {
+        syncSessionAcrossTabs();
         const token = sessionStorage.getItem('guss_access_token');
-        const headers = {
-            'Accept': acceptMime,
-            'ngrok-skip-browser-warning': 'true'
-        };
+        const headers = { 'Accept': acceptMime };
+        if (ENV.isStaging) headers['ngrok-skip-browser-warning'] = 'true';
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
         const response = await fetch(`${this.baseURL}${endpoint}`, { method: 'GET', headers });
@@ -139,17 +166,21 @@ export const ApiGateway = {
             this.triggerSecurityLockout("Session expired during document download.");
             return null;
         }
-        if (!response.ok) throw new Error(`HTTP Error ${response.status}`);
+        if (!response.ok) {
+            const errText = await response.text().catch(() => "");
+            throw new Error(this.parseErrorPayload(errText, response.status));
+        }
         return response.blob();
     },
 
     async postBlob(endpoint, body, acceptMime = 'application/pdf') {
+        syncSessionAcrossTabs();
         const token = sessionStorage.getItem('guss_access_token');
         const headers = {
             'Content-Type': 'application/json',
-            'ngrok-skip-browser-warning': 'true',
             'Accept': acceptMime
         };
+        if (ENV.isStaging) headers['ngrok-skip-browser-warning'] = 'true';
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
         const response = await fetch(`${this.baseURL}${endpoint}`, {
@@ -157,26 +188,27 @@ export const ApiGateway = {
             headers,
             body: JSON.stringify(body)
         });
+
         if (response.status === 401) {
             this.triggerSecurityLockout("Session expired during document generation.");
             return null;
         }
-        if (response.status === 403) {
-            throw new Error("Security Clearance Denied for this document.");
+        if (!response.ok) {
+            const errText = await response.text().catch(() => "");
+            throw new Error(this.parseErrorPayload(errText, response.status));
         }
-        if (!response.ok) throw new Error(`HTTP Error ${response.status}`);
         return response.blob();
     },
 
     triggerSecurityLockout(reason) {
         console.warn("Security Lockout Triggered:", reason);
         const role = sessionStorage.getItem('guss_user_role');
-        sessionStorage.clear();
+        clearAllSessionStorage();
 
         const currentPath = window.location.pathname.toLowerCase();
         if (role === 'ROLE_ALUMNUS' || currentPath.includes('alumni_')) {
             window.location.replace('alumni_login.html');
-        } else if (role === 'ROLE_APPLICANT' || currentPath.includes('application.html') || currentPath.includes('student')) {
+        } else if (role === 'ROLE_APPLICANT' || role === 'ROLE_STUDENT' || currentPath.includes('application.html') || currentPath.includes('student')) {
             window.location.replace('application.html');
         } else {
             window.location.replace('staff_login.html');

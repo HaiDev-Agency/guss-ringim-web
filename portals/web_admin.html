@@ -141,9 +141,6 @@
                 data-target="view-alumni-mod"><i class="fa-solid fa-users-gear w-5"></i> Alumni DB Mod</button>
             <button
                 class="nav-btn w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-800 hover:text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-colors"
-                data-target="view-endowment-ledger"><i class="fa-solid fa-vault w-5"></i> Financial Ledger</button>
-            <button
-                class="nav-btn w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-800 hover:text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-colors"
                 data-target="view-eleco"><i class="fa-solid fa-scale-balanced w-5"></i> ELECO Engine</button>
         </nav>
 
@@ -212,15 +209,6 @@
                         </h4>
                         <div class="text-3xl font-black text-adminNavy mb-1" id="statTotalAlumni">0</div>
                         <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Verified Accounts</p>
-                    </div>
-                    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-                        <div class="absolute -right-4 -bottom-4 text-6xl text-slate-50 opacity-50"><i
-                                class="fa-solid fa-money-bill-transfer"></i></div>
-                        <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Global
-                            Endowment</h4>
-                        <div class="text-3xl font-black text-emerald-600 mb-1" id="statTotalFunds">₦0</div>
-                        <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Cleared Contributions
-                        </p>
                     </div>
                     <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
                         <div class="absolute -right-4 -bottom-4 text-6xl text-slate-50 opacity-50"><i
@@ -771,52 +759,6 @@
                                 </tr>
                             </thead>
                             <tbody class="text-sm text-slate-600 divide-y divide-slate-100" id="adminAlumniTableBody">
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-
-            <!-- SECTION: FINANCIAL LEDGER -->
-            <section id="view-endowment-ledger" class="tab-content space-y-8">
-                <div
-                    class="flex flex-col md:flex-row justify-between md:items-end gap-4 border-b border-slate-200 pb-4">
-                    <div>
-                        <h2 class="text-2xl font-black text-adminNavy uppercase tracking-wide">Global Financial Ledger
-                        </h2>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="manageDynamicConfig('DONATION')"
-                            class="bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-colors border border-slate-300"><i
-                                class="fa-solid fa-pen mr-1"></i> Manage Categories</button>
-                        <button onclick="exportLedgerCSV()"
-                            class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-colors whitespace-nowrap"><i
-                                class="fa-solid fa-download mr-1"></i> Export Ledger CSV</button>
-                    </div>
-                </div>
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
-                        <div class="relative w-full max-w-sm"><i
-                                class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i><input
-                                type="text" id="adminLedgerSearch" onkeyup="filterLedgerTable()"
-                                placeholder="Search Donor, ID..."
-                                class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none">
-                        </div>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse whitespace-nowrap">
-                            <thead>
-                                <tr
-                                    class="bg-slate-50 text-[10px] uppercase tracking-widest text-slate-500 border-b border-slate-200">
-                                    <th class="px-6 py-4 font-black">Transaction ID</th>
-                                    <th class="px-6 py-4 font-black">Donor Info</th>
-                                    <th class="px-6 py-4 font-black">Purpose</th>
-                                    <th class="px-6 py-4 font-black">Amount</th>
-                                    <th class="px-6 py-4 font-black">Date</th>
-                                    <th class="px-6 py-4 font-black text-center">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="text-sm text-slate-600 divide-y divide-slate-100" id="adminLedgerTableBody">
                             </tbody>
                         </table>
                     </div>

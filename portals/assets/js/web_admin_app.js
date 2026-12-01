@@ -6,7 +6,6 @@ import { ApiGateway } from './api_gateway.js';
 import { CoreUI } from './core_ui.js';
 
 let globalUsers = [];
-let globalDonations = [];
 let globalNewsDB = [];
 let globalCandidates = [];
 let RAM_CONFIGS = {};
@@ -21,6 +20,15 @@ let currentLedgerData = [];
 let globalNetworkThreads = [];
 let activeTaxType = null; // 'ELECO' or 'DONATION'
 let cachedArchiveCandidates = [];
+
+window.resolveMediaUrl = function (url) {
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
+    if (url.startsWith('http') || url.startsWith('data:')) return url;
+    let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
+    if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
+};
 
 async function promptZeroTrust(title, htmlMessage, confirmColor = '#0B1120') {
     const authRes = await Swal.fire({
@@ -50,13 +58,6 @@ window.toggleExpandText = function (elementId, btnEl, maxLen = 180) {
         el.setAttribute('data-expanded', 'true');
         btnEl.textContent = 'Show Less';
     }
-};
-
-window.resolveMediaUrl = function (url) {
-    if (!url) return '';
-    if (url.startsWith('http') || url.startsWith('data:')) return url;
-    if (url.startsWith('/uploads')) return ENV.API_BASE_URL + url;
-    return ENV.API_BASE_URL + '/uploads/' + url;
 };
 
 const defaultPrefectRoles = [
@@ -167,7 +168,6 @@ async function renderAllDashboards() {
         renderPrefectsTable(),
         renderFacilitiesTable(),
         renderAlumniTable(),
-        renderLedgerTable(),
         renderAlumniExecsTable(),
         renderAdminNetworkHub(),
         setupElecoPhaseUI(),
@@ -1297,8 +1297,9 @@ async function renderAlumniTable(usersToRender = null) {
                 <td class="px-6 py-4"><span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-black uppercase tracking-widest border border-blue-100">${DOMPurify.sanitize(user.set)}</span></td>
                 <td class="px-6 py-4 font-medium text-slate-500">${DOMPurify.sanitize(user.email)}</td>
                 <td class="px-6 py-4 text-center">
-                    <button onclick="viewAdminProfile('${dataString}')" class="text-slate-400 hover:text-adminAccent mx-2 transition-colors"><i class="fa-solid fa-eye"></i></button>
-                    <button onclick="triggerBanFlow('${DOMPurify.sanitize(user.id)}', '${DOMPurify.sanitize(user.name.replace(/'/g, "\\'"))}', ${isBanned})" class="${isBanned ? 'text-emerald-500' : 'text-slate-400 hover:text-red-500'} mx-2 transition-colors"><i class="fa-solid ${isBanned ? 'fa-rotate-left' : 'fa-ban'}"></i></button>
+                    <button onclick="viewAdminProfile('${dataString}')" class="text-slate-400 hover:text-adminAccent mx-1.5 transition-colors" title="View Dossier"><i class="fa-solid fa-eye"></i></button>
+                    <button onclick="forceResetAlumnusPassword('${DOMPurify.sanitize(user.id)}', '${DOMPurify.sanitize(user.name.replace(/'/g, "\\'"))}')" class="text-slate-400 hover:text-blue-600 mx-1.5 transition-colors" title="Force Password Reset"><i class="fa-solid fa-key"></i></button>
+                    <button onclick="triggerBanFlow('${DOMPurify.sanitize(user.id)}', '${DOMPurify.sanitize(user.name.replace(/'/g, "\\'"))}', ${isBanned})" class="${isBanned ? 'text-emerald-500' : 'text-slate-400 hover:text-red-500'} mx-1.5 transition-colors" title="${isBanned ? 'Reinstate' : 'Suspend'}"><i class="fa-solid ${isBanned ? 'fa-rotate-left' : 'fa-ban'}"></i></button>
                     <button onclick="toggleNotableAlumni('${DOMPurify.sanitize(user.id)}', ${!user.isFeatured})" class="${user.isFeatured ? 'text-amber-500' : 'text-slate-300 hover:text-amber-500'} mx-1" title="Feature on Homepage (Notable Alumni)"><i class="fa-solid fa-star"></i></button>
                     <button onclick="toggleSetCoordinator('${DOMPurify.sanitize(user.id)}', ${!user.isSetCoordinator})" class="${user.isSetCoordinator ? 'text-emerald-600' : 'text-slate-300 hover:text-emerald-600'} mx-1" title="Toggle Set Coordinator"><i class="fa-solid fa-user-check"></i></button>
                 </td>
@@ -1373,6 +1374,34 @@ window.triggerBanFlow = async function (userId, userName, isCurrentlyBanned) {
     }
 };
 
+window.forceResetAlumnusPassword = async function (rinobaId, userName) {
+    const adminPassword = await promptZeroTrust(
+        'Force Alumnus Password Reset',
+        `Generate a new temporary password for <b>${DOMPurify.sanitize(userName)}</b> (${DOMPurify.sanitize(rinobaId)})? This will immediately override their current password.`,
+        '#1E3A8A'
+    );
+    if (!adminPassword) return;
+
+    try {
+        const res = await ApiGateway.post('/web-admin/alumni/force-reset', { rinobaId, adminPassword });
+        await Swal.fire({
+            title: 'Temporary Credentials Generated',
+            html: `
+                <p class="text-xs text-slate-500 mb-4">Share these credentials with <b>${DOMPurify.sanitize(res.fullName)}</b>. They will be prompted to set a new private password on first login.</p>
+                <div class="bg-slate-900 text-white p-4 rounded-2xl text-left font-mono space-y-2">
+                    <div><span class="text-[10px] text-slate-400 uppercase block">RINOBA ID:</span><span class="text-sm font-black text-amber-400">${DOMPurify.sanitize(res.rinobaId)}</span></div>
+                    <div><span class="text-[10px] text-slate-400 uppercase block">NEW TEMPORARY PASSWORD:</span><span class="text-lg font-black text-emerald-400 tracking-wider">${DOMPurify.sanitize(res.tempPassword)}</span></div>
+                </div>
+            `,
+            icon: 'success',
+            confirmButtonColor: '#0B1120',
+            confirmButtonText: 'Done'
+        });
+    } catch (e) {
+        Swal.fire('Reset Failed', e.message || 'Could not reset password.', 'error');
+    }
+};
+
 function populateExportFilters() {
     const setFilter = document.getElementById('exportFilterSet');
     const stateFilter = document.getElementById('exportFilterState');
@@ -1429,84 +1458,6 @@ async function populateExecRoleDropdown() {
         select.innerHTML = '<option value="">Failed to load ranks</option>';
     }
 }
-
-// =========================================================================
-// 10. FINANCIAL LEDGER
-// =========================================================================
-async function renderLedgerTable(donationsToRender = null) {
-    const tbody = document.getElementById('adminLedgerTableBody');
-    if (!tbody) return;
-    try {
-        if (!donationsToRender) {
-            const res = await ApiGateway.get('/web-admin/endowment/ledger');
-            globalDonations = res?.transactions || [];
-            const totalFunds = Number(res?.totalClearedFunds || 0);
-            const statFunds = document.getElementById('statTotalFunds');
-            if (statFunds) statFunds.innerText = '₦' + totalFunds.toLocaleString();
-        }
-        const toDisplay = donationsToRender || globalDonations;
-
-        if (toDisplay.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-8 text-center text-slate-400 font-bold">No transactions found.</td></tr>`;
-            return;
-        }
-        let htmlBuffer = '';
-        toDisplay.slice(0, 100).forEach(d => {
-            let statusBadge = `<span class="bg-amber-100 text-amber-700 px-2 py-1 rounded text-[9px] font-black uppercase">Pending</span>`;
-            if (d.status === 'CLEARED') {
-                statusBadge = `<span class="bg-emerald-100 text-emerald-600 px-2 py-1 rounded text-[9px] font-black uppercase"><i class="fa-solid fa-check"></i> Cleared</span>`;
-            } else if (d.status === 'FAILED') {
-                statusBadge = `<span class="bg-red-100 text-red-600 px-2 py-1 rounded text-[9px] font-black uppercase"><i class="fa-solid fa-xmark"></i> Failed</span>`;
-            }
-            htmlBuffer += `
-            <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
-                <td class="px-6 py-4 font-mono text-[10px] font-bold text-adminNavy">${DOMPurify.sanitize(d.txId)}</td>
-                <td class="px-6 py-4"><p class="font-bold text-slate-800">${DOMPurify.sanitize(d.name)}</p><p class="text-[9px] text-slate-400 uppercase tracking-widest font-bold">${DOMPurify.sanitize(d.id)}</p></td>
-                <td class="px-6 py-4 text-slate-600 text-xs font-bold">${DOMPurify.sanitize(d.purpose)}</td>
-                <td class="px-6 py-4 text-emerald-600 font-black">₦${Number(d.amount).toLocaleString()}</td>
-                <td class="px-6 py-4 text-[10px] uppercase tracking-widest font-bold text-slate-400">${new Date(d.date).toLocaleDateString()}</td>
-                <td class="px-6 py-4 text-center">${statusBadge}</td>
-            </tr>`;
-        });
-        tbody.innerHTML = htmlBuffer;
-    } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-8 text-center text-red-500 font-bold">Failed to load financial ledger.</td></tr>`;
-    }
-}
-
-window.filterLedgerTable = function () {
-    const query = document.getElementById('adminLedgerSearch').value.toLowerCase();
-    const filtered = globalDonations.filter(d =>
-        (d.name && d.name.toLowerCase().includes(query)) ||
-        (d.id && d.id.toLowerCase().includes(query)) ||
-        (d.txId && d.txId.toLowerCase().includes(query)) ||
-        (d.purpose && d.purpose.toLowerCase().includes(query))
-    );
-    renderLedgerTable(filtered);
-};
-
-window.exportLedgerCSV = function () {
-    if (globalDonations.length === 0) { Swal.fire('Export Error', "No transactions to export.", 'error'); return; }
-    const headers = ["Transaction_ID", "Donor_ID", "Donor_Name", "Purpose", "Amount(NGN)", "Channel", "Date", "Status"];
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    let csvContent = headers.join(",") + "\n";
-    globalDonations.forEach(row => {
-        const rowData = [
-            esc(row.txId), esc(row.id), esc(row.name), esc(row.purpose),
-            esc(row.amount), esc(row.channel), esc(row.date), esc(row.status)
-        ];
-        csvContent += rowData.join(",") + "\n";
-    });
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `RINOBA_Financial_Ledger_${Date.now()}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-};
 
 // =========================================================================
 // 11. ELECO ENGINE & ARCHIVES

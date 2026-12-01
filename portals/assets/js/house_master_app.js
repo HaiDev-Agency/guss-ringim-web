@@ -300,16 +300,18 @@ function getHostelRoster() {
     return pendingDB.filter(app => app.status === 'ADMITTED' && app.assignedHostel && app.assignedHostel.toLowerCase() === controlledHostel.toLowerCase());
 }
 
-function loadHostelDashboard() {
+async function loadHostelDashboard() {
     if (!controlledHostel) return;
 
     const students = getHostelRoster();
     const statBoardersEl = document.getElementById('statTotalBoarders');
     if (statBoardersEl) statBoardersEl.textContent = students.length;
 
-    let exeatDB = parseVault('guss_exeat_registry');
-    if (!Array.isArray(exeatDB)) exeatDB = [];
-    const myExeats = exeatDB.filter(ex => ex.hostel && ex.hostel.toLowerCase() === controlledHostel.toLowerCase() && ex.status === 'ACTIVE');
+    let myExeats = [];
+    try {
+        const passes = await ApiGateway.get(`/gate-pass/hostel/${encodeURIComponent(controlledHostel)}`);
+        myExeats = passes.filter(ex => ex.status === 'ACTIVE');
+    } catch (e) { console.error("Failed to fetch exeats", e); }
 
     const statActiveExeatsEl = document.getElementById('statActiveExeats');
     if (statActiveExeatsEl) statActiveExeatsEl.textContent = myExeats.length;

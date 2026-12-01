@@ -1,3 +1,4 @@
+import { ApiGateway } from './api_gateway.js';
 import { ENV, getAuthHeaders, getMultipartAuthHeaders } from './core_config.js';
 import { CoreUI } from './core_ui.js';
 import { SessionManager } from './session_manager.js';
@@ -19,6 +20,15 @@ function normalizeStaffType(type) {
     if (t === 'NYSC') return 'NYSC';
     return type;
 }
+
+window.resolveMediaUrl = function (url) {
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
+    if (url.startsWith('http') || url.startsWith('data:')) return url;
+    let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
+    if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
+};
 
 // ==========================================
 // ARMORED VAULT PARSER & RAM REPOSITORIES
@@ -126,109 +136,25 @@ window.applyArchiveReadonlyState = function (isArchived) {
 // ==========================================
 async function syncPostgresToLocal() {
     try {
-        const [confRes, staffRes, stdRes] = await Promise.all([
-            fetch(`${ENV.API_BASE_URL}/api/config/all`, { method: 'GET', headers: window.getAuthHeaders(), cache: 'no-store' }).catch(() => null),
-            fetch(`${ENV.API_BASE_URL}/api/ict/staff/all-lightweight`, { method: 'GET', headers: window.getAuthHeaders(), cache: 'no-store' }).catch(() => null),
-            fetch(`${ENV.API_BASE_URL}/api/bridge/all-lightweight`, { method: 'GET', headers: window.getAuthHeaders(), cache: 'no-store' }).catch(() => null)
+        const [delRes, staffRes, stdRes] = await Promise.all([
+            ApiGateway.get('/director/delegations').catch(() => ({})),
+            ApiGateway.get('/ict/staff/all-lightweight').catch(() => []),
+            ApiGateway.get('/bridge/all-lightweight').catch(() => [])
         ]);
 
-        if (confRes && confRes.ok) {
-            const configs = await confRes.json();
-            RAM_VAULT = configs;
-
-            const lightConfigs = {};
-            Object.keys(configs).forEach(k => {
-                if (!k.startsWith('guss_grades_') && !k.startsWith('guss_eval_')) {
-                    lightConfigs[k] = configs[k];
-                }
-            });
-
-            try {
-                sessionStorage.setItem('cloud_configs', JSON.stringify(lightConfigs));
-                sessionStorage.setItem('cloud_statutory_board', lightConfigs['guss_statutory_board'] || '{}');
-                sessionStorage.setItem('cloud_delegations', lightConfigs['guss_delegations'] || '{}');
-                Object.keys(lightConfigs).forEach(k => {
-                    if (!k.startsWith('guss_statutory_board') && !k.startsWith('guss_delegations')) localStorage.setItem(k, lightConfigs[k]);
-                });
-            } catch (e) {
-                console.debug("Storage Quota bypassed using RAM_VAULT for configs.");
-            }
+        if (delRes) {
+            RAM_VAULT['guss_delegations'] = delRes;
+            sessionStorage.setItem('cloud_delegations', JSON.stringify(delRes));
         }
 
-        if (staffRes && staffRes.ok) {
-            const db = await staffRes.json();
-            if (Array.isArray(db)) {
-                const mappedRegistry = db.map(staff => ({
-                    id: staff.staffId ? staff.staffId : staff.trackingRef,
-                    trackingRef: staff.trackingRef,
-                    name: staff.fullName || staff.name,
-                    staffType: typeof normalizeStaffType === 'function' ? normalizeStaffType(staff.staffType) : staff.staffType,
-                    qual: staff.qualification || staff.qual,
-                    phone: staff.phone,
-                    personalEmail: staff.personalEmail,
-                    email: staff.officialEmail || staff.email,
-                    address: staff.residentialAddress || staff.address,
-                    bloodGroup: staff.bloodGroup,
-                    nokName: staff.nokName,
-                    nokPhone: staff.nokPhone,
-                    endDate: staff.endDate,
-                    photoUrl: staff.photoUrl,
-                    signatureUrl: staff.signatureUrl,
-                    status: staff.status || staff.approvalStatus,
-                    approvalStatus: staff.approvalStatus || staff.status,
-                    isLocked: staff.isLocked === true || staff.isLocked === 'true',
-                    hasCustomPassword: staff.hasCustomPassword === true || staff.hasCustomPassword === 'true',
-                    tempPassword: staff.tempPassword || 'GUSSR-STAFF-TEMP',
-                    staffId: staff.staffId
-                }));
-                try {
-                    sessionStorage.setItem('cloud_staff_registry', JSON.stringify(mappedRegistry));
-                    localStorage.setItem('guss_staff_registry', JSON.stringify(mappedRegistry));
-                } catch (e) {
-                    console.debug("Staff registry cached locally.");
-                }
-            }
+        if (Array.isArray(staffRes)) {
+            sessionStorage.setItem('cloud_staff_registry', JSON.stringify(staffRes));
         }
 
-        if (stdRes && stdRes.ok) {
-            const stdDb = await stdRes.json();
-            if (Array.isArray(stdDb)) {
-                stdDb.forEach(s => { if (s.uploadSignature) s.signatureUrl = s.uploadSignature; });
-                RAM_STUDENT_REGISTRY = stdDb;
-
-                const lightStudents = stdDb.map(s => ({
-                    admNo: s.admNo,
-                    nin: s.nin,
-                    name: s.name || s.fullName,
-                    status: s.status,
-                    triageStatus: s.triageStatus,
-                    assignedClass: s.assignedClass,
-                    assignedHostel: s.assignedHostel,
-                    photoUrl: s.photoUrl || s.uploadPassport,
-                    isLocked: s.isLocked,
-                    hasCustomPassword: s.hasCustomPassword,
-                    dob: s.dob
-                }));
-
-                try {
-                    sessionStorage.setItem('cloud_student_registry', JSON.stringify(lightStudents));
-                } catch (e) {
-                    console.debug("SessionStorage cap reached. Operating in RAM mode for student payloads.");
-                }
-            }
+        if (Array.isArray(stdRes)) {
+            RAM_STUDENT_REGISTRY = stdRes;
         }
-
-        if (typeof cachedUnifiedEntities !== 'undefined') cachedUnifiedEntities = null;
-        if (typeof liveStudentRegistry !== 'undefined') liveStudentRegistry = getStudentRegistrySafe();
-        if (typeof liveStaffRegistry !== 'undefined') liveStaffRegistry = JSON.parse(sessionStorage.getItem('cloud_staff_registry')) || [];
-
-        if (typeof globalUsers !== 'undefined') {
-            const cloudConfigs = Object.keys(RAM_VAULT).length > 0 ? RAM_VAULT : (JSON.parse(sessionStorage.getItem('cloud_configs')) || {});
-            let parsedUsers = cloudConfigs['rinoba_users_db'];
-            if (typeof parsedUsers === 'string') parsedUsers = JSON.parse(parsedUsers);
-            globalUsers = Array.isArray(parsedUsers) ? parsedUsers : [];
-        }
-    } catch (error) { console.error("Critical Cloud Sync Error:", error); }
+    } catch (error) { console.error("CSO Sync Error:", error); }
 }
 
 window.syncConfigFromCloud = syncPostgresToLocal;
@@ -237,7 +163,7 @@ async function saveConfigToCloud(configPayload) {
     try {
         await fetch(`${ENV.API_BASE_URL}/api/config/save`, {
             method: 'POST',
-            headers: window.getAuthHeaders(),
+            headers: getAuthHeaders(),
             body: JSON.stringify(configPayload)
         });
 
@@ -272,21 +198,21 @@ window.addEventListener('storage', async function (e) {
 function resolveCsoIdentity() {
     if (!activeCsoId) {
         document.getElementById('activeCsoNameDisplay').textContent = "UNAUTHORIZED ACCESS";
-        Swal.fire('Access Denied', "Identity resolution failed. Please log in again.", 'error').then(() => {
-            window.location.href = 'staff_login.html';
-        });
+        window.location.replace('staff_login.html');
         return;
     }
 
-    const delegations = parseVault('cloud_delegations') || {};
+    const userRole = sessionStorage.getItem('guss_user_role') || '';
+    const delegations = RAM_VAULT['guss_delegations'] || JSON.parse(sessionStorage.getItem('cloud_delegations') || '{}');
     const activeDelegation = delegations['CSO'] || delegations['ROLE_CSO'];
+    const isPrivilegedExec = ['ROLE_CSO', 'ROLE_DIRECTOR', 'ROLE_DEPUTY_DIR_ADMIN', 'ROLE_ICT_ADMIN'].includes(userRole);
 
-    if (activeDelegation && activeDelegation.staffId === activeCsoId) {
+    if (isPrivilegedExec || (activeDelegation && activeDelegation.staffId === activeCsoId)) {
         document.getElementById('activeCsoNameDisplay').textContent = activeCsoName;
     } else {
         document.getElementById('activeCsoNameDisplay').textContent = "ACCESS DENIED";
         Swal.fire('Security Halt', "You are not currently appointed as the Chief Security Officer.", 'error').then(() => {
-            window.location.href = 'staff_portal.html';
+            window.location.replace('staff_portal.html');
         });
     }
 }
@@ -304,7 +230,7 @@ window.verifyStudentAccess = async function (e) {
 
     try {
         //   Query the unified relational scanner endpoint
-        const res = await ApiGateway.get(`/gate-pass/verify/${encodeURIComponent(admNo)}`);
+        const res = await ApiGateway.get(`/gate-pass/verify?admNo=${encodeURIComponent(admNo)}`);;
         const photo = res.photoUrl ? (res.photoUrl.startsWith('http') ? res.photoUrl : `${ENV.API_BASE_URL}/${res.photoUrl.replace(/^\/+/, '')}`) : 'https://ui-avatars.com/api/?name=Student';
 
         if (res.accessStatus === 'DENIED_DISCIPLINE') {
@@ -427,58 +353,36 @@ window.openLeaveModal = function () {
     if (modal) modal.classList.remove('hidden');
 }
 
-async function submitLeaveRequest(e) {
+window.submitLeaveRequest = async function (e) {
     e.preventDefault();
     if (!activeCsoId) return;
 
-    const typeEl = document.getElementById('leaveType');
-    const startEl = document.getElementById('leaveStart');
-    const endEl = document.getElementById('leaveEnd');
-    const notesEl = document.getElementById('leaveNotes');
+    const type = document.getElementById('leaveType')?.value;
+    const start = document.getElementById('leaveStart')?.value;
+    const end = document.getElementById('leaveEnd')?.value;
+    const notes = document.getElementById('leaveNotes')?.value.trim();
 
-    if (!typeEl || !startEl || !endEl || !notesEl) return;
-
-    const type = typeEl.value;
-    const start = startEl.value;
-    const end = endEl.value;
-    const notes = notesEl.value.trim();
-
-    if (new Date(end) <= new Date(start)) return Swal.fire('Validation Error', "Expected Return Date must be after the Start Date.", 'error');
-
-    let requestsDB = parseVault('guss_leave_requests');
-    if (!Array.isArray(requestsDB)) requestsDB = [];
-
-    requestsDB.push({
-        id: `LVR-${new Date().getTime()}`,
-        staffId: activeCsoId,
-        name: activeCsoName,
-        type: type,
-        startDate: start,
-        endDate: end,
-        notes: notes,
-        status: "PENDING_DD_APPROVAL",
-        submittedAt: new Date().toLocaleString('en-NG')
-    });
+    if (new Date(end) <= new Date(start)) {
+        return Swal.fire('Validation Error', "Expected Return Date must be after the Start Date.", 'error');
+    }
 
     const btn = e.target.querySelector('button[type="submit"]');
     const ogHtml = btn ? btn.innerHTML : "";
-    if (btn) {
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Submitting...`;
-        btn.disabled = true;
-    }
+    if (btn) { btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Submitting...`; btn.disabled = true; }
 
     try {
-        await saveConfigToCloud({ 'guss_leave_requests': JSON.stringify(requestsDB) });
-        Swal.fire('Transmitted', `Success: Your ${type} Leave request has been securely transmitted to the DD Administration console for review.`, 'success');
+        await ApiGateway.post('/ict/operations/leave/request', {
+            type,
+            startDate: start,
+            endDate: end,
+            notes
+        });
+        Swal.fire('Transmitted', `Your ${type} Leave request has been securely transmitted to DD Administration.`, 'success');
         e.target.reset();
-        const modal = document.getElementById('leaveModal');
-        if (modal) modal.classList.add('hidden');
+        document.getElementById('leaveModal')?.classList.add('hidden');
     } catch (err) {
-        Swal.fire('Critical Error', "Failed to transmit leave request to Cloud Vault.", 'error');
+        Swal.fire('Error', err.message || "Failed to transmit leave request.", 'error');
     } finally {
-        if (btn) {
-            btn.innerHTML = ogHtml;
-            btn.disabled = false;
-        }
+        if (btn) { btn.innerHTML = ogHtml; btn.disabled = false; }
     }
-}
+};

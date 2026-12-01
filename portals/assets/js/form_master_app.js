@@ -8,9 +8,10 @@ import { SessionManager } from './session_manager.js';
 import { CoreUI } from './core_ui.js';
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
     return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };

@@ -1,18 +1,22 @@
-import { ENV } from './core_config.js';
 import { ApiGateway } from './api_gateway.js';
 
 export const CoreUI = {
+    _initialized: false,
+
     init() {
+        if (this._initialized) return;
+        this._initialized = true;
+
         this.injectModals();
         this.initNetworkMonitor();
         this.initRoleSwitcher();
         this.initNotificationEngine();
+        this.initDarkModeEngine();
 
-        //   Bind CoreUI methods to the global window object 
-        // so inline HTML onclick handlers don't throw ReferenceErrors.
         window.CoreUI = this;
         window.openNotificationsModal = () => this.openNotificationsModal();
         window.closeNotificationsModal = () => this.closeNotificationsModal();
+        window.checkForNotifications = () => this.checkForNotifications();
         window.toggleAppSwitcher = () => {
             const menu = document.getElementById('appSwitcherDropdown');
             if (menu) menu.classList.toggle('hidden');
@@ -20,10 +24,6 @@ export const CoreUI = {
     },
 
     injectModals() {
-        //   Prevent DOM Collisions. 
-        // Only inject the modal if it doesn't already exist in the hardcoded HTML.
-
-        // 1. Inject Notification Modal
         if (!document.getElementById('notifModal')) {
             const notifModal = document.createElement('div');
             notifModal.id = 'notifModal';
@@ -39,7 +39,6 @@ export const CoreUI = {
             document.body.appendChild(notifModal);
         }
 
-        // 2. Inject First Login Mandatory Security Modal
         if (!document.getElementById('staffFirstLoginModal')) {
             const firstLoginModal = document.createElement('div');
             firstLoginModal.id = 'staffFirstLoginModal';
@@ -64,7 +63,6 @@ export const CoreUI = {
         }
     },
 
-    // 1. ADVANCED HYBRID NETWORK TELEMETRY ENGINE
     initNetworkMonitor() {
         const pingText = document.getElementById('networkPingText');
         const pingDot = document.getElementById('networkPingDot');
@@ -91,7 +89,6 @@ export const CoreUI = {
             if (!navigator.onLine) return;
             const startTime = performance.now();
             try {
-                //   Use ApiGateway to ensure headers are attached
                 const response = await ApiGateway.get('/director/epoch/current');
                 if (response) {
                     const latency = Math.round(performance.now() - startTime);
@@ -121,7 +118,6 @@ export const CoreUI = {
         setInterval(checkServerLatency, 15000);
     },
 
-    // 2. CROSS-PORTAL ROLE SWITCHER
     async initRoleSwitcher() {
         const staffId = sessionStorage.getItem('guss_staff_id');
         if (!staffId) return;
@@ -138,6 +134,7 @@ export const CoreUI = {
             "ROLE_CSO": { title: "Chief Security Officer", url: "cso_terminal.html", icon: "fa-shield-halved" },
             "FORM_MASTER": { title: "Form Master Portal", url: "form_master.html", icon: "fa-users-rectangle" },
             "SUBJECT_TEACHER": { title: "Subject Teacher Terminal", url: "teacher_grading.html", icon: "fa-chalkboard-user" },
+            "SUBSTITUTE_TEACHER": { title: "Subject Teacher Terminal", url: "teacher_grading.html", icon: "fa-chalkboard-user" },
             "HOUSE_WARDEN": { title: "House Warden Portal", url: "house_master.html", icon: "fa-building-user" }
         };
 
@@ -148,6 +145,8 @@ export const CoreUI = {
             if (assignedRoles && Array.isArray(assignedRoles)) {
                 assignedRoles.forEach(roleKey => {
                     let normalized = roleKey.toUpperCase().replace("GUSS_STATUTORY_", "").replace("GUSS_", "");
+                    if (normalized === "DD_ADMIN") normalized = "DEPUTY_DIR_ADMIN";
+                    if (normalized === "DD_ACADEMICS") normalized = "DEPUTY_DIR_ACADEMICS";
                     if (!normalized.startsWith("ROLE_")) normalized = "ROLE_" + normalized;
                     if (portalMap[normalized]) myPortals.push(portalMap[normalized]);
                 });
@@ -165,7 +164,6 @@ export const CoreUI = {
 
         myPortals.push({ title: "Staff Command Center", url: "staff_portal.html", icon: "fa-id-badge" });
 
-        // Ensure current page is visually active even if backend fails
         const currentPath = window.location.pathname.split('/').pop();
         const currentPortal = Object.values(portalMap).find(p => p.url === currentPath);
         if (currentPortal && !myPortals.some(p => p.url === currentPath)) myPortals.push(currentPortal);
@@ -258,13 +256,13 @@ export const CoreUI = {
         document.addEventListener("mousemove", drag, false);
     },
 
-    // 3. RELATIONAL NOTIFICATION ENGINE
     initNotificationEngine() {
         this.checkForNotifications();
         setInterval(() => this.checkForNotifications(), 30000);
     },
 
     async checkForNotifications() {
+        if (!sessionStorage.getItem('guss_staff_id')) return;
         try {
             const data = await ApiGateway.get('/ict/operations/comms/unread');
             const badge = document.getElementById('notifBadge');
@@ -302,7 +300,6 @@ export const CoreUI = {
                 if (msg.severity === 'WARNING') { color = "bg-orange-50 border-orange-200 text-orange-800"; icon = "fa-triangle-exclamation text-orange-500"; }
                 if (msg.severity === 'QUERY') { color = "bg-red-50 border-red-200 text-red-800"; icon = "fa-hand-paper text-red-500"; }
 
-                // Safe XSS bypass check since we rely on DOMPurify
                 htmlBuffer += `
                     <div class="${color} border p-4 rounded-xl shadow-sm relative">
                         ${!msg.read ? '<span class="absolute top-2 right-2 flex h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>' : ''}
@@ -332,5 +329,44 @@ export const CoreUI = {
         modal.classList.add('opacity-0');
         content.classList.add('scale-95');
         setTimeout(() => { modal.classList.add('hidden'); }, 300);
+    },
+
+    initDarkModeEngine() {
+        if (!document.getElementById('gussDarkModeStyles')) {
+            const style = document.createElement('style');
+            style.id = 'gussDarkModeStyles';
+            style.textContent = `
+                html.guss-dark body { background-color: #020617 !important; color: #e2e8f0 !important; }
+                html.guss-dark header, html.guss-dark .bg-white { background-color: #0f172a !important; color: #f1f5f9 !important; border-color: #1e293b !important; }
+                html.guss-dark .bg-slate-50, html.guss-dark .bg-slate-100 { background-color: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
+                html.guss-dark .text-slate-800, html.guss-dark .text-slate-700, html.guss-dark .text-gussNavy { color: #f8fafc !important; }
+                html.guss-dark .text-slate-600, html.guss-dark .text-slate-500 { color: #94a3b8 !important; }
+                html.guss-dark input, html.guss-dark select, html.guss-dark textarea { background-color: #020617 !important; color: #f8fafc !important; border-color: #334155 !important; }
+                html.guss-dark table thead { background-color: #1e293b !important; color: #cbd5e1 !important; }
+                html.guss-dark tr:hover { background-color: rgba(30, 41, 59, 0.6) !important; }
+            `;
+            document.head.appendChild(style);
+        }
+
+        const savedTheme = localStorage.getItem('guss_theme_mode') || 'light';
+        if (savedTheme === 'dark') document.documentElement.classList.add('guss-dark');
+
+        if (!document.getElementById('gussThemeToggleBtn')) {
+            const btn = document.createElement('button');
+            btn.id = 'gussThemeToggleBtn';
+            btn.type = 'button';
+            btn.title = 'Toggle Pure Dark Mode';
+            btn.className = 'fixed bottom-8 left-8 z-[200] no-print bg-slate-900 hover:bg-black text-gussGold w-11 h-11 rounded-full shadow-2xl border-2 border-slate-700 flex items-center justify-center transition-transform hover:scale-105';
+            btn.innerHTML = `<i class="fa-solid ${savedTheme === 'dark' ? 'fa-sun' : 'fa-moon'}"></i>`;
+            btn.onclick = () => this.toggleDarkMode();
+            document.body.appendChild(btn);
+        }
+    },
+
+    toggleDarkMode() {
+        const isDark = document.documentElement.classList.toggle('guss-dark');
+        localStorage.setItem('guss_theme_mode', isDark ? 'dark' : 'light');
+        const btn = document.getElementById('gussThemeToggleBtn');
+        if (btn) btn.innerHTML = `<i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}"></i>`;
     }
 };

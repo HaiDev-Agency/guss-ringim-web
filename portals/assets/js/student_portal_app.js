@@ -4,26 +4,6 @@
 import { ENV, getAuthHeaders, getMultipartAuthHeaders } from './core_config.js';
 import { ApiGateway } from './api_gateway.js';
 
-const IDLE_TIMEOUT_MINUTES = 10;
-let idleTime = 0;
-
-function resetIdleTimer() { idleTime = 0; }
-
-['mousemove', 'keydown', 'scroll', 'click', 'touchstart'].forEach(evt =>
-    document.addEventListener(evt, resetIdleTimer, true)
-);
-
-setInterval(async () => {
-    idleTime++;
-    if (idleTime >= IDLE_TIMEOUT_MINUTES) {
-        await Swal.fire('Security Halt', 'Session expired due to inactivity. You have been logged out.', 'warning');
-        logoutStudent(true);
-    }
-    if (!sessionStorage.getItem('guss_access_token')) {
-        logoutStudent(true);
-    }
-}, 60000);
-
 // Global JWT Header Injector
 window.getAuthHeaders = function () {
     const token = sessionStorage.getItem('guss_access_token');
@@ -37,11 +17,12 @@ window.getAuthHeaders = function () {
 };
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
-    return ENV.API_BASE_URL + '/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };
 
 // ==========================================
@@ -49,6 +30,7 @@ window.resolveMediaUrl = function (url) {
 // ==========================================
 let activeStudent = null;
 let activeStudentNIN = null;
+let studentBroadcastsCache = [];
 
 //  GLOBAL SESSION HYDRATOR FOR STUDENT PORTAL
 window.syncAcademicSession = async function () {
@@ -66,21 +48,6 @@ window.syncAcademicSession = async function () {
         console.warn("Could not fetch live academic session:", e);
     }
 };
-
-async function syncConfigFromCloud() {
-    try {
-        const configs = await ApiGateway.get('/config/all');
-        if (configs) {
-            Object.keys(configs).forEach(k => {
-                if (!k.startsWith('guss_grades_') && !k.startsWith('guss_eval_')) {
-                    localStorage.setItem(k, configs[k]);
-                }
-            });
-        }
-    } catch (e) {
-        console.error("Config Sync Error:", e);
-    }
-}
 
 //  ADVANCED HYBRID NETWORK TELEMETRY ENGINE
 function initializeNetworkMonitor() {
@@ -139,10 +106,9 @@ function initializeNetworkMonitor() {
 }
 
 window.onload = async function () {
-    await syncConfigFromCloud();
     await window.syncAcademicSession();
     checkSession();
-    initNetworkScanner();
+    initializeNetworkMonitor();
 };
 
 // ================= SECURE AUTHENTICATION PIPELINE =================
@@ -352,6 +318,8 @@ function populateDashboardUI() {
     switchPortalTab('overview');
     switchProfileTab('personal');
     window.loadInternalBroadcast();
+    window.loadPaymentInitiators();
+    window.loadLedgerTable();
 }
 
 //  NEW HELPER: Standardizes Base64 strings for the Java Jasper Engine
@@ -362,49 +330,51 @@ function cleanBase64String(rawString) {
 
 // ================= RESULTS & RESTRICTIONS ENGINE (MOHEST SECURED) =================
 window.viewTermResult = async function () {
-    if (!activeStudent || !activeStudent.assignedClass) return;
+    if (!activeStudent || !activeStudent.admNo) return;
 
-    const btn = window.event.currentTarget;
-    const ogText = btn.innerHTML;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Verifying Clearance...`;
-    btn.disabled = true;
+    const btn = window.event ? window.event.currentTarget : null;
+    const ogText = btn ? btn.innerHTML : "Download Report Card";
+    if (btn) {
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generating PDF...`;
+        btn.disabled = true;
+    }
 
     try {
-        const isGlobalPub = RAM_VAULT['guss_global_publish_status'] === 'published';
-        if (!isGlobalPub) {
-            Swal.fire('Access Denied', 'Results have not yet been published by the Chief Examiner.', 'warning');
-            return;
-        }
-
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generating PDF...`;
-
-        //   Backend handles all calculations natively now. Just send admNo.
-        const payload = { admNo: activeStudent.admNo };
-
-        const pdfReq = await fetch(`${ENV.API_BASE_URL}/api/academics/chief/reports/generate`, {
-            method: 'POST',
-            headers: window.getAuthHeaders(),
-            body: JSON.stringify(payload)
+        const blob = await ApiGateway.postBlob('/academics/chief/reports/generate', {
+            admNo: activeStudent.admNo
         });
-
-        if (pdfReq.ok) {
-            const blob = await pdfReq.blob();
+        if (blob) {
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
             a.download = `Termly_Report_${activeStudent.admNo.replace(/\//g, '_')}.pdf`;
+            document.body.appendChild(a);
             a.click();
+            a.remove();
             window.URL.revokeObjectURL(url);
-        } else {
-            Swal.fire('Generation Error', 'Failed to generate PDF. Ensure grades have been submitted.', 'error');
         }
     } catch (error) {
-        Swal.fire('System Error', 'Could not verify your clearance status with the Central Server.', 'error');
+        Swal.fire('Report Card Unavailable', error.message || 'Results are either unpublished or withheld.', 'warning');
     } finally {
-        btn.innerHTML = ogText;
-        btn.disabled = false;
+        if (btn) {
+            btn.innerHTML = ogText;
+            btn.disabled = false;
+        }
     }
-}
+};
+
+window.printStudentReceipt = async function (reference) {
+    try {
+        const blob = await ApiGateway.getBlob(`/bursary/receipt/${encodeURIComponent(reference)}`);
+        if (blob) {
+            const url = window.URL.createObjectURL(blob);
+            window.open(url, '_blank');
+        }
+    } catch (e) {
+        Swal.fire('Receipt Error', e.message || 'Could not download receipt.', 'error');
+    }
+};
+
 
 window.printStudentAdmissionLetter = async function () {
     const btn = window.event.currentTarget;
@@ -507,21 +477,24 @@ window.updateStudentPassword = async function () {
         return Swal.fire('Validation Error', "Please fill out all password fields.", 'warning');
     }
 
-    if (newPass.length < 6) {
-        return Swal.fire('Security Rule', "New password must be at least 6 characters long.", 'warning');
+    if (newPass.length < 8) {
+        return Swal.fire('Security Rule', "New password must be at least 8 characters long.", 'warning');
     }
 
     if (newPass !== confirmPass) {
         return Swal.fire('Mismatch Error', "New Password and Confirm Password do not match.", 'warning');
     }
 
-    const btn = event.currentTarget;
-    const ogText = btn.innerHTML;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Securing Account...`;
-    btn.disabled = true;
+    // Safely target the button using its onclick attribute since it lacks an ID
+    const btn = window.event ? window.event.currentTarget : document.querySelector('button[onclick*="updateStudentPassword"]');
+    let ogText = "Update Access Password";
+    if (btn) {
+        ogText = btn.innerHTML;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Securing Account...`;
+        btn.disabled = true;
+    }
 
     try {
-        //  STRICT API GATEWAY INTEGRATION
         const data = await ApiGateway.post('/auth/update-password', {
             nin: activeStudentNIN,
             currentPassword: currentPass,
@@ -536,8 +509,10 @@ window.updateStudentPassword = async function () {
         console.error("Password Update Error:", error);
         Swal.fire('Update Failed', error.message || "Failed to update password.", 'error');
     } finally {
-        btn.innerHTML = ogText;
-        btn.disabled = false;
+        if (btn) {
+            btn.innerHTML = ogText;
+            btn.disabled = false;
+        }
     }
 }
 
@@ -610,19 +585,10 @@ window.switchProfileTab = function (tabId) {
 
 // ================= RELATIONAL NOTIFICATION ENGINE =================
 window.checkForNotifications = function () {
-    try {
-        const raw = RAM_VAULT['guss_system_announcements'];
-        let announcements = [];
-        if (raw) {
-            announcements = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (!Array.isArray(announcements)) announcements = [announcements];
-        }
-        const badge = document.getElementById('notifBadge');
-        if (badge) {
-            if (announcements.length > 0) badge.classList.remove('hidden');
-            else badge.classList.add('hidden');
-        }
-    } catch (e) { }
+    const badge = document.getElementById('notifBadge');
+    if (badge) {
+        badge.classList.toggle('hidden', studentBroadcastsCache.length === 0);
+    }
 };
 
 //   Advanced Notification Engine with Search, Dates, and Read More
@@ -639,83 +605,28 @@ window.openNotificationsModal = function () {
     window.renderStudentNotifications();
 }
 
-window.renderStudentNotifications = function (searchQuery = '', dateQuery = '') {
+window.renderStudentNotifications = function (searchQuery = '') {
     const body = document.getElementById('notifBody');
     if (!body) return;
 
-    let announcements = [];
-    try {
-        const raw = localStorage.getItem('guss_system_announcements');
-        if (raw) {
-            announcements = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (!Array.isArray(announcements)) announcements = [announcements];
-        }
-    } catch (e) { console.error("Failed to parse announcements", e); }
-
-    // Inject Sticky Search UI
-    let htmlBuffer = `
-        <div class="sticky top-0 bg-slate-50 z-10 pb-4 mb-2 border-b border-slate-200">
-            <div class="flex gap-2">
-                <div class="relative flex-1">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                    <input type="text" id="notifSearch" value="${searchQuery}" onkeyup="window.filterNotifications()" placeholder="Search messages or sender..." class="w-full bg-white border border-slate-300 rounded-lg pl-8 pr-3 py-2 text-xs font-medium focus:outline-none focus:border-blue-500 shadow-sm">
-                </div>
-                <input type="date" id="notifDate" value="${dateQuery}" onchange="window.filterNotifications()" class="bg-white border border-slate-300 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-600 focus:outline-none w-32 shadow-sm">
-            </div>
-        </div>
-    `;
-
-    let filtered = announcements;
-    if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        filtered = filtered.filter(a => {
-            const text = typeof a === 'string' ? a : a.text;
-            const source = typeof a === 'string' ? 'Administration' : a.source;
-            return text.toLowerCase().includes(q) || source.toLowerCase().includes(q);
-        });
-    }
-    if (dateQuery) {
-        filtered = filtered.filter(a => {
-            if (typeof a === 'string') return false; // Legacy strings have no date
-            return a.date && a.date.startsWith(dateQuery);
-        });
-    }
+    const q = searchQuery.toLowerCase();
+    const filtered = studentBroadcastsCache.filter(msg => String(msg).toLowerCase().includes(q));
 
     if (filtered.length === 0) {
-        htmlBuffer += `<div class="text-center py-8 text-slate-400 font-bold text-xs"><i class="fa-regular fa-bell-slash text-3xl mb-3 opacity-30 block"></i> No administrative broadcasts found.</div>`;
-        body.innerHTML = htmlBuffer;
+        body.innerHTML = `<div class="text-center py-8 text-slate-400 font-bold text-xs"><i class="fa-regular fa-bell-slash text-3xl mb-3 opacity-30 block"></i> No administrative broadcasts found.</div>`;
         return;
     }
 
-    filtered.forEach((msg, idx) => {
-        let text = typeof msg === 'string' ? msg : msg.text;
-        let source = typeof msg === 'string' ? 'Central Administration' : msg.source;
-        let dateStr = typeof msg === 'string' ? 'Legacy Broadcast' : new Date(msg.date).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
-        const isLong = text.length > 150;
-        const shortText = isLong ? text.substring(0, 150) + '...' : text;
-        const textId = `notif-text-${idx}`;
-
-        htmlBuffer += `
-            <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-sm relative mb-3 hover:border-blue-300 transition-colors">
-                <div class="flex justify-between items-start mb-2 border-b border-slate-100 pb-2">
-                    <div class="flex items-center gap-2">
-                        <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px]"><i class="fa-solid fa-bullhorn"></i></div>
-                        <div>
-                            <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-800">${DOMPurify.sanitize(source)}</h4>
-                            <p class="text-[8px] font-mono text-slate-400">${DOMPurify.sanitize(dateStr)}</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="text-xs font-medium leading-relaxed text-slate-600" id="${textId}" data-full="${encodeURIComponent(text)}" data-short="${encodeURIComponent(shortText)}">
-                    ${DOMPurify.sanitize(shortText)}
-                </div>
-                ${isLong ? `<button onclick="window.toggleReadMore('${textId}', this)" class="text-[9px] font-black uppercase tracking-widest text-blue-600 hover:text-blue-800 mt-2">Read More <i class="fa-solid fa-chevron-down"></i></button>` : ''}
+    body.innerHTML = filtered.map(msg => `
+        <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-sm relative mb-3">
+            <div class="flex items-center gap-2 mb-2 border-b border-slate-100 pb-2">
+                <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px]"><i class="fa-solid fa-bullhorn"></i></div>
+                <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-800">Official Institutional Broadcast</h4>
             </div>
-        `;
-    });
-    body.innerHTML = htmlBuffer;
-}
+            <div class="text-xs font-medium leading-relaxed text-slate-600">${DOMPurify.sanitize(String(msg))}</div>
+        </div>
+    `).join('');
+};
 
 window.filterNotifications = function () {
     const q = document.getElementById('notifSearch')?.value || '';
@@ -736,28 +647,25 @@ window.toggleReadMore = function (textId, btn) {
     }
 }
 
-window.loadInternalBroadcast = function () {
-    let announcements = [];
+window.loadInternalBroadcast = async function () {
     try {
-        const raw = localStorage.getItem('guss_system_announcements');
-        if (raw) {
-            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            // Extract just the text for the marquee ticker
-            announcements = (Array.isArray(parsed) ? parsed : [parsed]).map(a => typeof a === 'string' ? a : a.text);
-        }
-    } catch (e) { }
-
-    if (announcements.length === 0) {
-        announcements = ["[REGISTRY] Welcome to the G.U.S.S Ringim Portal. Ensure your profile data is accurate."];
+        const broadcasts = await ApiGateway.get('/config/student-broadcasts');
+        studentBroadcastsCache = Array.isArray(broadcasts) && broadcasts.length > 0
+            ? broadcasts
+            : ["[REGISTRY] Welcome to the G.U.S.S. Ringim Student Portal. Ensure your profile data is accurate."];
+    } catch (_) {
+        studentBroadcastsCache = ["[REGISTRY] Welcome to the G.U.S.S. Ringim Student Portal."];
     }
 
     const banner = document.getElementById('studentBroadcastBanner');
     const ticker = document.getElementById('broadcastTickerText');
     if (banner && ticker) {
         banner.classList.remove('hidden');
-        ticker.innerHTML = DOMPurify.sanitize(announcements.join('&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;'));
+        ticker.innerHTML = DOMPurify.sanitize(studentBroadcastsCache.join('&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;'));
     }
-}
+    window.checkForNotifications();
+};
+
 
 window.closeNotificationsModal = function () {
     const modal = document.getElementById('notifModal');
@@ -781,94 +689,97 @@ function getStudentFeeScope(student) {
     return "JUNIOR SECONDARY";
 }
 
-window.loadPaymentInitiators = function () {
+window.loadPaymentInitiators = async function () {
     const grid = document.getElementById('paymentInitiatorGrid');
     if (!grid) return;
-    grid.innerHTML = '';
-    const schedules = JSON.parse(localStorage.getItem('guss_bursary_schedules')) || [];
-    const scope = getStudentFeeScope(activeStudent);
-    const scopeSchedule = schedules.find(s => s.scope === scope);
-    const termFee = scopeSchedule ? scopeSchedule.total : 15500;
-    const gatewaysStatus = localStorage.getItem('guss_payment_gateway_status') || 'OPEN';
-    const isGatewayClosed = gatewaysStatus === 'CLOSED';
-    const btnClass = isGatewayClosed ? "bg-slate-300 text-slate-500 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-700 text-white";
-    const paymentOptions = [
-        { title: "Termly Registration Fee", amount: termFee, icon: "fa-school", desc: "Mandatory Session Dues" },
-        { title: "ID Card Replacement", amount: 1500, icon: "fa-id-card", desc: "For lost or damaged IDs" },
-        { title: "Academic Transcript", amount: 5000, icon: "fa-award", desc: "Official Certified Copy" },
-        { title: "Administrative Fine", amount: 2000, icon: "fa-gavel", desc: "Disciplinary Penalty Clearance" }
-    ];
-    paymentOptions.forEach(opt => {
-        grid.innerHTML += `
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between h-full group hover:border-emerald-300 hover:shadow-md transition-all">
-                <div class="flex items-start justify-between mb-4"><div class="w-10 h-10 rounded-full bg-white text-emerald-600 flex items-center justify-center text-lg shadow-sm border border-slate-100"><i class="fa-solid ${opt.icon}"></i></div><span class="text-sm font-black text-gussNavy font-mono">₦${opt.amount.toLocaleString()}</span></div>
-                <div><h4 class="text-[10px] font-black uppercase tracking-widest text-slate-700">${DOMPurify.sanitize(opt.title)}</h4><p class="text-[9px] text-slate-500 font-medium mb-3 mt-0.5">${DOMPurify.sanitize(opt.desc)}</p><button onclick="window.initiateRemitaPayment('${DOMPurify.sanitize(opt.title)}', ${opt.amount})" ${isGatewayClosed ? 'disabled' : ''} class="w-full py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-colors shadow-sm ${btnClass}">${isGatewayClosed ? '<i class="fa-solid fa-lock mr-1"></i> Gateway Closed' : 'Initiate Payment'}</button></div>
-            </div>`;
-    });
-}
-
-window.initiateRemitaPayment = async function (type, amount) {
-    if (localStorage.getItem('guss_payment_gateway_status') === 'CLOSED') {
-        return Swal.fire('Gateway Closed', "The Remita Payment Gateway is currently CLOSED by the Central Bursar.", 'error');
-    }
-
-    const res = await Swal.fire({
-        title: 'Initiate Payment',
-        text: `Initiate payment for ${type} (₦${amount.toLocaleString()}) via Remita gateway?`,
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#10b981',
-        confirmButtonText: 'Yes, Proceed'
-    });
-
-    if (!res.isConfirmed) return;
-
-    const rrr = "RRR-" + Math.floor(Math.random() * 9000000000) + 1000000000;
-    const dateStr = new Date().toLocaleDateString('en-NG');
 
     try {
-        if (type === 'Termly Registration Fee') {
-            let records = JSON.parse(localStorage.getItem('guss_term_payments')) || {};
-            records[activeStudent.admNo] = { rrr: rrr, status: 'PENDING', amount: amount, date: dateStr };
+        const summary = await ApiGateway.get('/bursary/student/summary');
+        const isClosed = summary.gatewayStatus === 'CLOSED';
+        const balance = Number(summary.termFeeBalance || 0);
+        const anc = summary.ancillaryFees || {};
 
-            //  STRICT API GATEWAY INTEGRATION
-            await ApiGateway.post('/config/save', { 'guss_term_payments': JSON.stringify(records) });
-            localStorage.setItem('guss_term_payments', JSON.stringify(records));
-        } else {
-            let anc = JSON.parse(localStorage.getItem('guss_ancillary_payments')) || [];
-            anc.push({ admNo: activeStudent.admNo, rrr: rrr, type: type, amount: amount, status: 'VERIFIED', date: dateStr });
+        const options = [
+            { code: 'TERMLY_REGISTRATION', title: 'Termly Registration Fee', amount: balance, icon: 'fa-school', desc: balance <= 0 ? 'Fully Cleared for Current Term' : `Expected: ₦${Number(summary.expectedTermFee).toLocaleString()} | Paid: ₦${Number(summary.termFeePaid).toLocaleString()}` },
+            { code: 'ID_CARD_REPLACEMENT', title: 'ID Card Replacement', amount: Number(anc.ID_CARD_REPLACEMENT || 1500), icon: 'fa-id-card', desc: 'For lost or damaged Smart IDs' },
+            { code: 'ACADEMIC_TRANSCRIPT', title: 'Academic Transcript', amount: Number(anc.ACADEMIC_TRANSCRIPT || 5000), icon: 'fa-award', desc: 'Official Certified Copy' },
+            { code: 'ADMINISTRATIVE_FINE', title: 'Administrative Fine', amount: Number(anc.ADMINISTRATIVE_FINE || 2000), icon: 'fa-gavel', desc: 'Disciplinary / Damage Clearance' }
+        ];
 
-            //  STRICT API GATEWAY INTEGRATION
-            await ApiGateway.post('/config/save', { 'guss_ancillary_payments': JSON.stringify(anc) });
-            localStorage.setItem('guss_ancillary_payments', JSON.stringify(anc));
-        }
+        grid.innerHTML = options.map(opt => {
+            const disabled = isClosed || (opt.code === 'TERMLY_REGISTRATION' && opt.amount <= 0);
+            const btnCls = disabled ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white';
+            const btnLabel = isClosed ? 'Gateway Closed' : (opt.code === 'TERMLY_REGISTRATION' && opt.amount <= 0 ? 'Cleared' : 'Pay via Paystack');
+            return `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between h-full">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-white text-emerald-600 flex items-center justify-center text-lg shadow-sm border border-slate-100"><i class="fa-solid ${opt.icon}"></i></div>
+                    <span class="text-sm font-black text-gussNavy font-mono">₦${Number(opt.amount).toLocaleString()}</span>
+                </div>
+                <div>
+                    <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-700">${DOMPurify.sanitize(opt.title)}</h4>
+                    <p class="text-[9px] text-slate-500 font-medium mb-3 mt-0.5">${DOMPurify.sanitize(opt.desc)}</p>
+                    <button onclick="window.initiateRemitaPayment('${opt.code}', ${opt.amount})" ${disabled ? 'disabled' : ''} class="w-full py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-colors shadow-sm ${btnCls}">${btnLabel}</button>
+                </div>
+            </div>`;
+        }).join('');
 
-        Swal.fire('Payment Initiated', `Remita RRR Generated: ${rrr}.\n\nYou are being redirected to the secure gateway...\n\n(Simulated: Payment initiated and logged)`, 'success');
-        window.loadLedgerTable();
+        window.renderStudentLedgerRows(summary.transactions || []);
     } catch (e) {
-        Swal.fire('Network Error', 'Failed to sync payment initiation with the server.', 'error');
+        console.error('Failed to load student financial summary:', e);
     }
-}
+};
+
+window.initiateRemitaPayment = async function (paymentType, amount) {
+    try {
+        const initRes = await ApiGateway.post('/bursary/student/initialize-payment', { paymentType, amount });
+        if (initRes && initRes.authorizationUrl) {
+            window.open(initRes.authorizationUrl, '_blank');
+            const verifyPrompt = await Swal.fire({
+                title: 'Complete Payment in Paystack Tab',
+                text: `Reference: ${initRes.reference}. Click "Verify Now" once you complete payment.`,
+                icon: 'info',
+                showCancelButton: true,
+                confirmButtonColor: '#059669',
+                confirmButtonText: 'Verify Now'
+            });
+            if (verifyPrompt.isConfirmed) {
+                await ApiGateway.get(`/bursary/student/verify/${encodeURIComponent(initRes.reference)}`);
+                await window.loadPaymentInitiators();
+                Swal.fire('Payment Verified!', `Reference ${initRes.reference} cleared.`, 'success');
+            }
+        }
+    } catch (err) {
+        Swal.fire('Payment Error', err.message, 'error');
+    }
+};
 
 window.loadLedgerTable = function () {
+    window.loadPaymentInitiators();
+};
+
+window.renderStudentLedgerRows = function (transactions) {
     const tbody = document.getElementById('ledgerTableBody');
     if (!tbody) return;
-    tbody.innerHTML = '';
-    let hasHistory = false;
-    const termRecords = JSON.parse(localStorage.getItem('guss_term_payments')) || {};
-    const myTermRecord = termRecords[activeStudent.admNo];
-    if (myTermRecord) {
-        hasHistory = true;
-        const isVerified = myTermRecord.status === 'VERIFIED';
-        const badge = isVerified ? `<span class="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-[9px] font-black uppercase tracking-wider"><i class="fa-solid fa-check"></i> Paid</span>` : `<span class="bg-amber-100 text-amber-700 px-2 py-1 rounded text-[9px] font-black uppercase tracking-wider"><i class="fa-solid fa-spinner fa-spin"></i> Pending Audit</span>`;
-        const actionBtn = isVerified ? `<button class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded border border-slate-300 text-[9px] font-bold uppercase transition-colors"><i class="fa-solid fa-download"></i> Receipt</button>` : `<button class="bg-slate-100 text-slate-400 px-3 py-1.5 rounded border border-slate-200 text-[9px] font-bold uppercase cursor-not-allowed">Locked</button>`;
-        tbody.innerHTML += `<tr class="hover:bg-slate-50 transition-colors border-b border-slate-100"><td class="p-4"><p class="font-bold text-slate-800">Termly Registration Fee</p><p class="text-[9px] text-slate-400 uppercase tracking-widest mt-0.5">${DOMPurify.sanitize(myTermRecord.date)}</p></td><td class="p-4 font-mono font-bold text-slate-600">${DOMPurify.sanitize(myTermRecord.rrr)}</td><td class="p-4 font-black">₦${myTermRecord.amount.toLocaleString()}</td><td class="p-4">${badge}</td><td class="p-4 text-right">${actionBtn}</td></tr>`;
+    if (!transactions || transactions.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-12 text-center text-slate-400 font-bold text-xs">No transaction history found.</td></tr>`;
+        return;
     }
-    const ancRecords = JSON.parse(localStorage.getItem('guss_ancillary_payments')) || [];
-    const myAncRecords = ancRecords.filter(r => r.admNo === activeStudent.admNo).reverse();
-    myAncRecords.forEach(rec => {
-        hasHistory = true;
-        tbody.innerHTML += `<tr class="hover:bg-slate-50 transition-colors border-b border-slate-100"><td class="p-4"><p class="font-bold text-slate-800">${DOMPurify.sanitize(rec.type)}</p><p class="text-[9px] text-slate-400 uppercase tracking-widest mt-0.5">${DOMPurify.sanitize(rec.date)}</p></td><td class="p-4 font-mono font-bold text-slate-600">${DOMPurify.sanitize(rec.rrr)}</td><td class="p-4 font-black">₦${rec.amount.toLocaleString()}</td><td class="p-4"><span class="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-[9px] font-black uppercase tracking-wider"><i class="fa-solid fa-check"></i> Paid</span></td><td class="p-4 text-right"><button class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded border border-slate-300 text-[9px] font-bold uppercase transition-colors"><i class="fa-solid fa-download"></i> Receipt</button></td></tr>`;
-    });
-    if (!hasHistory) tbody.innerHTML = `<tr><td colspan="5" class="py-12 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-receipt text-3xl mb-3 opacity-30 block"></i> No transaction history found.</td></tr>`;
-}
+    tbody.innerHTML = transactions.map(t => {
+        const ok = t.status === 'VERIFIED' || t.status === 'PARTIALLY_REFUNDED';
+        const badge = ok
+            ? `<span class="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-[9px] font-black uppercase">Verified</span>`
+            : `<span class="bg-amber-100 text-amber-700 px-2 py-1 rounded text-[9px] font-black uppercase">${DOMPurify.sanitize(t.status)}</span>`;
+        const printBtn = ok
+            ? `<button onclick="window.printStudentReceipt('${DOMPurify.sanitize(t.reference)}')" class="ml-2 bg-slate-100 hover:bg-slate-200 text-gussNavy px-2.5 py-1 rounded text-[9px] font-black uppercase border border-slate-300"><i class="fa-solid fa-print mr-1"></i> Receipt</button>`
+            : '';
+        return `
+        <tr class="border-b border-slate-100">
+            <td class="p-4"><p class="font-bold text-slate-800">${DOMPurify.sanitize(t.type.replace(/_/g, ' '))}</p><p class="text-[9px] text-slate-400">${DOMPurify.sanitize(t.date)}</p></td>
+            <td class="p-4 font-mono font-bold text-slate-600">${DOMPurify.sanitize(t.reference)}</td>
+            <td class="p-4 font-black">₦${Number(t.amount).toLocaleString()}</td>
+            <td class="p-4">${badge}</td>
+            <td class="p-4 text-right font-mono text-[10px] text-slate-500">${DOMPurify.sanitize(t.channel)}${printBtn}</td>
+        </tr>`;
+    }).join('');
+};

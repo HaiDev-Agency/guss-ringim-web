@@ -1,88 +1,22 @@
 import { ApiGateway } from './api_gateway.js';
-import { ENV } from './core_config.js';
+import { resolveMediaUrl, normalizeRoleKey } from './core_config.js';
+import { CoreUI } from './core_ui.js';
 import { SessionManager } from './session_manager.js';
 
 let activeStaffProfile = null;
-
-function resolveMediaUrl(url, fallbackName) {
-    if (!url || typeof url !== 'string' || url.trim() === "") {
-        return `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName || 'Staff')}&background=005A36&color=fff`;
-    }
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-        return url;
-    }
-    const cleanPath = url.replace(/^\/+/, '');
-    return `${ENV.API_BASE_URL}/${cleanPath}`;
-}
+const leaveNotesCache = new Map();
 
 window.onload = async function () {
-    await SessionManager.initHeaderDropdown(); //  ADDED
+    CoreUI.init();
+    await SessionManager.initHeaderDropdown();
     evaluateGreetingTime();
     initializeStaffProfile();
     renderBroadcasts();
-    initializeNetworkMonitor(); //  ADDED
 };
 
-//  LISTEN FOR TIME TRAVEL
 window.addEventListener('gussTimeMachineChanged', () => {
     evaluateAndRenderCapabilities();
 });
-
-//  ADVANCED HYBRID NETWORK TELEMETRY ENGINE
-function initializeNetworkMonitor() {
-    const pingText = document.getElementById('networkPingText');
-    const pingDot = document.getElementById('networkPingDot');
-    const pingBadge = document.getElementById('networkPingBadge');
-
-    if (!pingText || !pingDot || !pingBadge) return;
-
-    window.addEventListener('offline', () => {
-        pingText.textContent = "NO INTERNET";
-        pingText.className = "text-[10px] font-black text-red-500 tracking-widest";
-        pingDot.className = "w-2 h-2 rounded-full bg-red-600";
-        pingBadge.className = "bg-red-950/40 px-3 py-1 rounded-md border border-red-900/50 flex items-center gap-2 shadow-inner";
-    });
-
-    window.addEventListener('online', () => {
-        pingText.textContent = "RECONNECTING...";
-        pingText.className = "text-[10px] font-black text-amber-500 tracking-widest animate-pulse";
-        pingDot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
-        pingBadge.className = "bg-amber-950/40 px-3 py-1 rounded-md border border-amber-900/50 flex items-center gap-2 shadow-inner";
-        checkServerLatency();
-    });
-
-    async function checkServerLatency() {
-        if (!navigator.onLine) return;
-        const startTime = performance.now();
-        try {
-            const response = await fetch(`${ENV.API_BASE_URL}/api/director/epoch/current`, { method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(5000) });
-            if (response.ok) {
-                const latency = Math.round(performance.now() - startTime);
-                pingText.innerHTML = `SERVER: <span class="text-white">${latency}ms</span>`;
-                if (latency < 150) {
-                    pingText.className = "text-[9px] font-mono font-bold text-emerald-500 tracking-widest";
-                    pingDot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]";
-                    pingBadge.className = "bg-slate-900 px-3 py-1 rounded-md border border-slate-700 flex items-center gap-2 shadow-inner transition-colors duration-500";
-                } else if (latency < 400) {
-                    pingText.className = "text-[9px] font-mono font-bold text-amber-500 tracking-widest";
-                    pingDot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.8)]";
-                    pingBadge.className = "bg-slate-900 px-3 py-1 rounded-md border border-amber-900/50 flex items-center gap-2 shadow-inner transition-colors duration-500";
-                } else {
-                    pingText.className = "text-[9px] font-mono font-bold text-red-500 tracking-widest";
-                    pingDot.className = "w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.8)]";
-                    pingBadge.className = "bg-slate-900 px-3 py-1 rounded-md border border-red-900/50 flex items-center gap-2 shadow-inner transition-colors duration-500";
-                }
-            } else throw new Error("Server Error");
-        } catch (error) {
-            pingText.textContent = "SERVER UNREACHABLE";
-            pingText.className = "text-[9px] font-black text-red-500 tracking-widest";
-            pingDot.className = "w-2 h-2 rounded-full bg-red-600 shadow-[0_0_8px_rgba(239,68,68,0.8)]";
-            pingBadge.className = "bg-red-950/40 px-3 py-1 rounded-md border border-red-900/50 flex items-center gap-2 shadow-inner transition-colors duration-500";
-        }
-    }
-    if (navigator.onLine) checkServerLatency();
-    setInterval(checkServerLatency, 15000);
-}
 
 function evaluateGreetingTime() {
     const hour = new Date().getHours();
@@ -95,10 +29,10 @@ function evaluateGreetingTime() {
 
 function initializeStaffProfile() {
     const sessionStaffId = sessionStorage.getItem('guss_staff_id') || "GUSS/STF/UNKNOWN";
-    let staffName = sessionStorage.getItem('guss_user_name') || "Valued Employee";
-    let rawPhoto = sessionStorage.getItem('guss_photo_url') || "";
+    const staffName = sessionStorage.getItem('guss_user_name') || "Valued Employee";
+    const rawPhoto = sessionStorage.getItem('guss_photo_url') || "";
     let email = sessionStorage.getItem('guss_email') || "";
-    let staffType = sessionStorage.getItem('guss_staff_type') || "Official";
+    const staffType = sessionStorage.getItem('guss_staff_type') || "Official";
 
     const resolvedPhotoUrl = resolveMediaUrl(rawPhoto, staffName);
     if (!email) email = `${sessionStaffId.replace(/\//g, '').toLowerCase()}@gussringim.sch.ng`;
@@ -111,7 +45,6 @@ function initializeStaffProfile() {
         photoUrl: resolvedPhotoUrl
     };
 
-    //   textContent is natively safe from XSS. No DOMPurify needed here.
     const nameEl = document.getElementById('userName');
     const idEl = document.getElementById('userIdDisplay');
     const emailEl = document.getElementById('userEmailDisplay');
@@ -127,39 +60,37 @@ function initializeStaffProfile() {
     evaluateAndRenderCapabilities();
 }
 
-//  V2 ASYNCHRONOUS CAPABILITY ENGINE (API GATEWAY INTEGRATED)
 async function evaluateAndRenderCapabilities() {
     const grid = document.getElementById('capabilityGrid');
     if (!grid) return;
 
-    let capabilities = [];
+    const capabilities = [];
     const staffId = activeStaffProfile.id;
-    let activeRoles = [sessionStorage.getItem('guss_user_role') || 'ROLE_STAFF'];
+    const activeRolesSet = new Set([normalizeRoleKey(sessionStorage.getItem('guss_user_role') || 'ROLE_STAFF')]);
 
-    // Deep-Pass: Fetch Database Delegations via ApiGateway
     try {
         const delegations = await ApiGateway.get(`/bridge/staff-portals?staffId=${encodeURIComponent(staffId)}`);
         if (delegations && Array.isArray(delegations)) {
-            activeRoles = [...new Set([...activeRoles, ...delegations])];
+            delegations.forEach(r => activeRolesSet.add(normalizeRoleKey(r)));
         }
     } catch (e) {
         console.warn("Could not fetch secondary capabilities.");
     }
 
-    // Fetch Operational Roles (Teacher, Form Master, Warden) via ApiGateway
     try {
-        //   Pass the active Time Machine session
         const activeContext = SessionManager.getCurrentContextString();
         const opRoles = await ApiGateway.get(`/ict/operational/staff?staffId=${encodeURIComponent(staffId)}&session=${encodeURIComponent(activeContext)}`);
         if (opRoles && Array.isArray(opRoles)) {
-            opRoles.forEach(r => activeRoles.push(r.type));
+            opRoles.forEach(r => activeRolesSet.add(r.type));
         }
     } catch (e) {
         console.warn("Could not fetch operational capabilities.");
     }
 
-    // Baseline Academic Role
-    if (staffId.includes('STF') && (activeStaffProfile.staffType || '').toUpperCase().includes('ACADEMIC')) {
+    const hasSubjectTeacherRole = activeRolesSet.has('SUBJECT_TEACHER') || activeRolesSet.has('SUBSTITUTE_TEACHER') ||
+        (staffId.includes('STF') && (activeStaffProfile.staffType || '').toUpperCase().includes('ACADEMIC'));
+
+    if (hasSubjectTeacherRole) {
         capabilities.push({
             title: "Academic Grading Suite",
             desc: "Continuous Assessment (CA), Exam Marksheets & Subject Analytics.",
@@ -171,8 +102,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    // Role-Based Capabilities Matrix
-    if (activeRoles.includes('ROLE_DIRECTOR') || activeRoles.includes('DIRECTOR')) {
+    if (activeRolesSet.has('ROLE_DIRECTOR')) {
         capabilities.push({
             title: "Executive Director Node",
             desc: "Institutional command, staff delegations & global oversight terminal.",
@@ -184,7 +114,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_ICT_ADMIN') || activeRoles.includes('ICT_ADMIN')) {
+    if (activeRolesSet.has('ROLE_ICT_ADMIN')) {
         capabilities.push({
             title: "ICT & Central Registry",
             desc: "Identity, security, systems management & staff onboarding.",
@@ -196,7 +126,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_ADMISSIONS_OFFICER') || activeRoles.includes('ADMISSIONS_OFFICER')) {
+    if (activeRolesSet.has('ROLE_ADMISSIONS_OFFICER')) {
         capabilities.push({
             title: "Admissions Console",
             desc: "Placement matrix, verification triage & batch publishing.",
@@ -208,7 +138,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_BURSAR') || activeRoles.includes('BURSAR')) {
+    if (activeRolesSet.has('ROLE_BURSAR')) {
         capabilities.push({
             title: "Central Bursary Terminal",
             desc: "Fee collection ledgers, payment verification, and audit reports.",
@@ -220,7 +150,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_CSO') || activeRoles.includes('CSO')) {
+    if (activeRolesSet.has('ROLE_CSO')) {
         capabilities.push({
             title: "Security Operations (CSO)",
             desc: "Gate pass scanner, exeat logs & campus security management.",
@@ -232,7 +162,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_DEPUTY_DIR_ADMIN') || activeRoles.includes('DEPUTY_DIR_ADMIN')) {
+    if (activeRolesSet.has('ROLE_DEPUTY_DIR_ADMIN')) {
         capabilities.push({
             title: "DD Administration Console",
             desc: "Operations oversight, non-academic approvals & leave management.",
@@ -244,7 +174,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_DEPUTY_DIR_ACADEMICS') || activeRoles.includes('DEPUTY_DIR_ACADEMICS')) {
+    if (activeRolesSet.has('ROLE_DEPUTY_DIR_ACADEMICS')) {
         capabilities.push({
             title: "DD Academics Console",
             desc: "Curriculum oversight, teaching staff approvals & academic audit.",
@@ -256,7 +186,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_CHIEF_EXAMINER') || activeRoles.includes('CHIEF_EXAMINER')) {
+    if (activeRolesSet.has('ROLE_CHIEF_EXAMINER')) {
         capabilities.push({
             title: "Chief Examiner Terminal",
             desc: "Master Broadsheets, Grading Deadlines & Terminal Report Publishing.",
@@ -268,7 +198,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    if (activeRoles.includes('ROLE_WEB_ADMIN') || activeRoles.includes('WEB_ADMIN')) {
+    if (activeRolesSet.has('ROLE_WEB_ADMIN')) {
         capabilities.push({
             title: "Web Administration",
             desc: "CMS management, Alumni directory moderation & ELECO controls.",
@@ -280,7 +210,6 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    // General Universal Access
     capabilities.push({
         title: "Employee Service Desk",
         desc: "Request bio-data verification, apply for leave, and view official records.",
@@ -291,8 +220,7 @@ async function evaluateAndRenderCapabilities() {
         actionText: "Request Profile Correction"
     });
 
-    // Form Master Capability
-    if (activeRoles.includes('FORM_MASTER')) {
+    if (activeRolesSet.has('FORM_MASTER')) {
         capabilities.push({
             title: "Form Master Portal",
             desc: "Pastoral evaluations, class audits, and result management.",
@@ -304,8 +232,7 @@ async function evaluateAndRenderCapabilities() {
         });
     }
 
-    // House Master Capability
-    if (activeRoles.includes('HOUSE_WARDEN')) {
+    if (activeRolesSet.has('HOUSE_WARDEN') || activeRolesSet.has('ROLE_HOUSE_WARDEN')) {
         capabilities.push({
             title: "House Master Portal",
             desc: "Hostel roster, exeat gate passes, and disciplinary logging.",
@@ -355,7 +282,7 @@ window.openProfileRequestModal = function () {
         icon: 'info',
         confirmButtonColor: '#005A36'
     });
-}
+};
 
 async function renderBroadcasts() {
     const container = document.getElementById('broadcastContainer');
@@ -402,26 +329,26 @@ window.openDigitalIdModal = function () {
         modal.classList.remove('hidden');
         modal.classList.add('flex');
     }
-}
+};
 
 window.closeDigitalIdModal = function () {
     const modal = document.getElementById('digitalIdModal');
     if (!modal) return;
     modal.classList.add('hidden');
     modal.classList.remove('flex');
-}
+};
 
 // ================= EXEAT & LEAVE MANAGEMENT =================
 window.openLeaveModal = function () {
     const modal = document.getElementById('leaveModal');
     if (modal) modal.classList.remove('hidden');
-    window.switchLeaveTab('apply'); // Default to apply tab
-}
+    window.switchLeaveTab('apply');
+};
 
 window.closeLeaveModal = function () {
     const modal = document.getElementById('leaveModal');
     if (modal) modal.classList.add('hidden');
-}
+};
 
 window.switchLeaveTab = function (tabId) {
     const isHistory = tabId === 'history';
@@ -437,7 +364,7 @@ window.switchLeaveTab = function (tabId) {
         : "pb-3 text-xs font-black uppercase tracking-widest text-slate-500 border-b-2 border-transparent hover:text-slate-300 transition-colors";
 
     if (isHistory) window.fetchMyLeaveHistory();
-}
+};
 
 window.toggleCustomLeaveType = function (value) {
     const container = document.getElementById('customLeaveTypeContainer');
@@ -452,16 +379,17 @@ window.toggleCustomLeaveType = function (value) {
         input.required = false;
         input.value = '';
     }
-}
+};
 
-window.viewFullText = function (title, text) {
+window.viewLeaveNoteById = function (reqId) {
+    const text = leaveNotesCache.get(reqId) || '---';
     Swal.fire({
-        title: title,
+        title: 'Leave Notes',
         html: `<div class="text-left text-sm text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl border border-slate-200">${DOMPurify.sanitize(text)}</div>`,
         confirmButtonColor: '#0F172A',
         confirmButtonText: 'Close'
     });
-}
+};
 
 window.submitStaffLeave = async function (e) {
     e.preventDefault();
@@ -487,7 +415,6 @@ window.submitStaffLeave = async function (e) {
     }
 
     try {
-        //   Use the Relational Endpoint, NOT the JSON Blob
         await ApiGateway.post('/ict/operations/leave/request', {
             type: type,
             startDate: start,
@@ -507,7 +434,7 @@ window.submitStaffLeave = async function (e) {
             btn.disabled = false;
         }
     }
-}
+};
 
 window.fetchMyLeaveHistory = async function () {
     const tbody = document.getElementById('myLeaveHistoryBody');
@@ -523,6 +450,7 @@ window.fetchMyLeaveHistory = async function () {
             return;
         }
 
+        leaveNotesCache.clear();
         let html = '';
         history.forEach(req => {
             let badge = "bg-slate-800 text-slate-400";
@@ -530,13 +458,18 @@ window.fetchMyLeaveHistory = async function () {
             if (req.status === 'APPROVE' || req.status === 'APPROVED') badge = "bg-emerald-900/40 text-emerald-400 border border-emerald-800";
             if (req.status === 'REJECT' || req.status === 'REJECTED') badge = "bg-red-900/40 text-red-400 border border-red-800";
 
+            const safeId = DOMPurify.sanitize(String(req.id));
+            const rawNotes = req.handoverNotes || '---';
+            leaveNotesCache.set(safeId, rawNotes);
+
             const actionBtn = req.status === 'PENDING'
-                ? `<button onclick="window.revokeLeaveRequest('${req.id}')" class="bg-red-900/50 hover:bg-red-800 text-red-400 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-colors border border-red-800/50"><i class="fa-solid fa-trash-can"></i> Revoke</button>`
+                ? `<button onclick="window.revokeLeaveRequest('${safeId}')" class="bg-red-900/50 hover:bg-red-800 text-red-400 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-colors border border-red-800/50"><i class="fa-solid fa-trash-can"></i> Revoke</button>`
                 : `<span class="text-[9px] text-slate-500 font-bold uppercase"><i class="fa-solid fa-lock"></i> Locked</span>`;
 
-            //   Truncate notes and add a clickable "Read More" link
-            const safeNotes = DOMPurify.sanitize(req.handoverNotes || '---');
-            const displayNotes = safeNotes.length > 30 ? `${safeNotes.substring(0, 30)}... <span class="text-blue-400 cursor-pointer hover:underline" onclick="window.viewFullText('Leave Notes', \`${safeNotes.replace(/"/g, '&quot;')}\`)">Read More</span>` : safeNotes;
+            const safeNotes = DOMPurify.sanitize(rawNotes);
+            const displayNotes = safeNotes.length > 30
+                ? `${safeNotes.substring(0, 30)}... <span class="text-blue-400 cursor-pointer hover:underline" onclick="window.viewLeaveNoteById('${safeId}')">Read More</span>`
+                : safeNotes;
 
             html += `
                 <tr class="hover:bg-slate-800/50 transition-colors">
@@ -554,7 +487,7 @@ window.fetchMyLeaveHistory = async function () {
     } catch (e) {
         tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-red-500 font-bold text-xs">Failed to load history.</td></tr>';
     }
-}
+};
 
 window.revokeLeaveRequest = async function (leaveId) {
     const res = await Swal.fire({
@@ -571,90 +504,8 @@ window.revokeLeaveRequest = async function (leaveId) {
     try {
         await ApiGateway.delete(`/ict/operations/leave/revoke/${leaveId}`);
         Swal.fire('Revoked', 'Your leave request has been successfully cancelled.', 'success');
-        window.fetchMyLeaveHistory(); // Refresh the table
+        window.fetchMyLeaveHistory();
     } catch (error) {
         Swal.fire('Error', error.message || 'Failed to revoke request.', 'error');
     }
-}
-
-// ================= RELATIONAL NOTIFICATION ENGINE =================
-window.checkForNotifications = async function () {
-    try {
-        const data = await ApiGateway.get('/ict/operations/comms/unread');
-        const badge = document.getElementById('notifBadge');
-        if (badge) {
-            if (data && data.count > 0) {
-                badge.classList.remove('hidden');
-            } else {
-                badge.classList.add('hidden');
-            }
-        }
-    } catch (e) {
-        console.warn("Silent fail: Could not fetch unread comms count.");
-    }
-}
-
-window.openNotificationsModal = async function () {
-    const modal = document.getElementById('notifModal');
-    const content = document.getElementById('notifContent');
-    const body = document.getElementById('notifBody');
-
-    if (!modal || !content || !body) return;
-
-    body.innerHTML = `<div class="text-center py-8 text-slate-400 font-bold text-xs"><i class="fa-solid fa-circle-notch fa-spin text-3xl mb-3 block"></i> Fetching Secure Comms...</div>`;
-
-    modal.classList.remove('hidden');
-    setTimeout(() => {
-        modal.classList.remove('opacity-0');
-        content.classList.remove('scale-95');
-    }, 10);
-
-    try {
-        const msgs = await ApiGateway.get('/ict/operations/comms');
-
-        if (!msgs || msgs.length === 0) {
-            body.innerHTML = `<div class="text-center py-8 text-slate-400 font-bold text-xs"><i class="fa-regular fa-bell-slash text-3xl mb-3 opacity-30 block"></i> No administrative communications found.</div>`;
-            return;
-        }
-
-        let htmlBuffer = '';
-        msgs.forEach(msg => {
-            let color = "bg-blue-50 border-blue-200 text-blue-800";
-            let icon = "fa-circle-info text-blue-500";
-            if (msg.severity === 'WARNING') { color = "bg-orange-50 border-orange-200 text-orange-800"; icon = "fa-triangle-exclamation text-orange-500"; }
-            if (msg.severity === 'QUERY') { color = "bg-red-50 border-red-200 text-red-800"; icon = "fa-hand-paper text-red-500"; }
-
-            htmlBuffer += `
-                <div class="${color} border p-4 rounded-xl shadow-sm relative">
-                    ${!msg.read ? '<span class="absolute top-2 right-2 flex h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>' : ''}
-                    <div class="flex items-center gap-2 mb-2 border-b border-black/10 pb-2">
-                        <i class="fa-solid ${icon}"></i>
-                        <h4 class="text-[10px] font-black uppercase tracking-widest">${DOMPurify.sanitize(msg.severity)} from ${DOMPurify.sanitize(msg.sender)}</h4>
-                    </div>
-                    <p class="text-xs font-medium leading-relaxed">${DOMPurify.sanitize(msg.message)}</p>
-                    <p class="text-[8px] font-bold uppercase tracking-widest mt-3 opacity-60 text-right">${DOMPurify.sanitize(msg.timestamp)}</p>
-                </div>
-            `;
-        });
-        body.innerHTML = htmlBuffer;
-
-        // Mark as read in PostgreSQL
-        await ApiGateway.post('/ict/operations/comms/mark-read', {});
-        window.checkForNotifications(); // Hide the red badge
-
-    } catch (e) {
-        body.innerHTML = `<div class="text-center py-8 text-red-500 font-bold text-xs">Failed to load communications.</div>`;
-    }
-}
-
-window.closeNotificationsModal = function () {
-    const modal = document.getElementById('notifModal');
-    const content = document.getElementById('notifContent');
-    if (!modal || !content) return;
-    modal.classList.add('opacity-0');
-    content.classList.add('scale-95');
-    setTimeout(() => { modal.classList.add('hidden'); }, 300);
-}
-
-// Ensure the poller runs every 30 seconds
-setInterval(window.checkForNotifications, 30000);
+};

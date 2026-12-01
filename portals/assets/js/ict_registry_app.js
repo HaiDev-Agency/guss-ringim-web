@@ -31,9 +31,10 @@ async function secureBlobFetch(endpoint, payload = null, method = 'POST') {
 }
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
     return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };
@@ -56,6 +57,7 @@ window.base64ToBlob = function (base64Data, contentType = 'image/jpeg') {
     return new Blob(byteArrays, { type: contentType });
 };
 
+let activeEditingStaffRecord = null;
 let activePrintEntity = null;
 let activeIdFilter = 'STUDENT';
 let activeArchiveType = 'STUDENT';
@@ -586,19 +588,20 @@ window.forceBootstrapApprove = async function (trackingRef) {
         return Swal.fire('Archive Lockout', 'Bootstrap approvals are strictly prohibited in historical view.', 'error');
     }
 
-    const res = await Swal.fire({
-        title: 'Genesis Protocol',
-        text: "Are you sure you want to force-approve this profile without Deputy Director authorization?",
+    const authRes = await Swal.fire({
+        title: 'Zero-Trust Authorization',
+        html: `Force-approve this profile without Deputy Director authorization?<br><br>Enter Admin Password to execute:`,
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#d97706',
-        confirmButtonText: 'Yes, Override & Approve'
+        confirmButtonText: 'Authorize Override'
     });
-
-    if (!res.isConfirmed) return;
+    if (!authRes.isConfirmed || !authRes.value) return;
 
     try {
-        const data = await ApiGateway.post('/dd/admin/staff/approve', { targetStaffId: trackingRef });
+        const data = await ApiGateway.post('/dd/admin/staff/approve', { targetStaffId: trackingRef, adminPassword: authRes.value });
 
         if (data) {
             await window.syncPostgresToLocal(true);
@@ -1113,7 +1116,7 @@ window.executeArchiveSearch = function () {
 // ==========================================
 // 5. PROFILE EDITING MODAL 
 // ==========================================
-window.openEditModal = function (type, targetId) {
+window.openEditModal = async function (type, targetId) {
     if (SessionManager.isHistoricalArchiveMode()) {
         return Swal.fire('Archive Lockout', 'Modifying core identities is strictly prohibited in historical view.', 'error');
     }
@@ -1123,44 +1126,63 @@ window.openEditModal = function (type, targetId) {
 
     document.getElementById('editEntityId').value = entity.id;
     document.getElementById('editEntityType').value = entity.type;
-    document.getElementById('editNameInput').value = entity.name;
+    document.getElementById('editNameInput').value = entity.name || "";
     document.getElementById('editPhotoPreview').src = window.resolveMediaUrl(entity.photo);
     document.getElementById('editPhotoInput').value = '';
 
     const sigPreviewNode = document.getElementById('editSignaturePreview');
 
     if (type === 'STUDENT') {
-        const students = window.getStudentRegistrySafe();
-        const sData = students.find(s => s.admNo === entity.id) || {};
-
         document.getElementById('editDobContainer').classList.remove('hidden');
         document.getElementById('editQualContainer').classList.add('hidden');
-        document.getElementById('editDobInput').value = sData.dob || "";
-        document.getElementById('editPhoneInput').value = sData.nok1Phone || "";
-        document.getElementById('editPersonalEmailInput').value = sData.email || "";
-        document.getElementById('editAddressInput').value = sData.address || "";
-        document.getElementById('editNokName').value = sData.nok1Name || "";
-        document.getElementById('editNokPhone').value = sData.nok1Phone || "";
 
-        if (sigPreviewNode) {
-            sigPreviewNode.src = window.resolveMediaUrl(sData.uploadSignature || sData.signatureUrl || '');
+        try {
+            const students = window.getStudentRegistrySafe();
+            const cacheRef = students.find(s => s.admNo === entity.id || s.nin === entity.realNIN) || {};
+            const targetNin = cacheRef.nin || entity.realNIN;
+            const sData = targetNin
+                ? await ApiGateway.get(`/bridge/student?nin=${encodeURIComponent(targetNin)}`)
+                : cacheRef;
+
+            document.getElementById('editNameInput').value = sData.fullName || sData.name || entity.name || "";
+            document.getElementById('editDobInput').value = sData.dob || "";
+            document.getElementById('editPhoneInput').value = sData.nok1Phone || sData.parentPhone || "";
+            document.getElementById('editPersonalEmailInput').value = sData.parentEmail || sData.email || "";
+            document.getElementById('editAddressInput').value = sData.address || sData.nok2Address || "";
+            document.getElementById('editNokName').value = sData.nok1Name || sData.parentName || "";
+            document.getElementById('editNokPhone').value = sData.nok1Phone || sData.parentPhone || "";
+            document.getElementById('editPhotoPreview').src = window.resolveMediaUrl(sData.photoUrl || sData.uploadPassport || entity.photo);
+
+            if (sigPreviewNode) {
+                sigPreviewNode.src = window.resolveMediaUrl(sData.uploadSignature || sData.signatureUrl || '');
+            }
+        } catch (err) {
+            console.error("Failed to fetch full student record for edit modal:", err);
         }
     } else {
-        const staffList = window.getStaffRegistrySafe();
-        const stData = staffList.find(s => s.id === entity.id || s.staffId === entity.id) || {};
-
         document.getElementById('editDobContainer').classList.add('hidden');
         document.getElementById('editQualContainer').classList.remove('hidden');
-        document.getElementById('editQualInput').value = stData.qual || "";
-        document.getElementById('editPhoneInput').value = stData.phone || "";
-        document.getElementById('editPersonalEmailInput').value = stData.personalEmail || "";
-        document.getElementById('editOfficialEmailInput').value = stData.email || stData.officialEmail || "";
-        document.getElementById('editAddressInput').value = stData.address || "";
-        document.getElementById('editNokName').value = stData.nokName || "";
-        document.getElementById('editNokPhone').value = stData.nokPhone || "";
 
-        if (sigPreviewNode) {
-            sigPreviewNode.src = window.resolveMediaUrl(stData.signatureUrl || '');
+        try {
+            // Query the authoritative Staff entity directly from PostgreSQL
+            const stData = await ApiGateway.get(`/ict/staff/profile?id=${encodeURIComponent(entity.id)}`);
+            activeEditingStaffRecord = stData;
+
+            document.getElementById('editNameInput').value = stData.fullName || entity.name || "";
+            document.getElementById('editQualInput').value = stData.qualification || "";
+            document.getElementById('editPhoneInput').value = stData.phone || "";
+            document.getElementById('editPersonalEmailInput').value = stData.personalEmail || "";
+            document.getElementById('editOfficialEmailInput').value = stData.officialEmail || "";
+            document.getElementById('editAddressInput').value = stData.residentialAddress || "";
+            document.getElementById('editNokName').value = stData.nokName || "";
+            document.getElementById('editNokPhone').value = stData.nokPhone || "";
+            document.getElementById('editPhotoPreview').src = window.resolveMediaUrl(stData.photoUrl || entity.photo);
+
+            if (sigPreviewNode) {
+                sigPreviewNode.src = window.resolveMediaUrl(stData.signatureUrl || '');
+            }
+        } catch (err) {
+            console.error("Failed to fetch full staff profile for edit modal:", err);
         }
     }
 
@@ -1249,19 +1271,29 @@ window.saveProfileUpdates = async function () {
             const idx = db.findIndex(s => s.admNo === id);
 
             if (idx > -1) {
-                db[idx].name = newName; db[idx].nok1Phone = newPhone; db[idx].email = newPEmail;
-                db[idx].address = newAddress; db[idx].nok1Name = newNokName; db[idx].nok1Phone = newNokPhone;
-                db[idx].dob = document.getElementById('editDobInput').value;
+                // Map single full name string into strict DTO fields
+                const nameParts = newName.trim().split(/\s+/);
+                const firstName = nameParts[0];
+                const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : firstName;
+                const middleName = nameParts.length > 2 ? nameParts.slice(1, -1).join(' ') : null;
 
-                db[idx].photoUrl = newPhotoUrl;
-                db[idx].uploadPassport = newPhotoUrl;
+                const payload = {
+                    nin: db[idx].nin,
+                    name: newName,
+                    firstName: firstName,
+                    middleName: middleName,
+                    lastName: lastName,
+                    dob: document.getElementById('editDobInput').value,
+                    address: newAddress,
+                    nok1Name: newNokName,
+                    nok1Phone: newNokPhone,
+                    email: newPEmail,
+                    photoUrl: newPhotoUrl,
+                    uploadPassport: newPhotoUrl,
+                    uploadSignature: newSignatureUrl && !newSignatureUrl.includes(window.location.host) ? newSignatureUrl : null
+                };
 
-                if (newSignatureUrl && !newSignatureUrl.includes(window.location.host)) {
-                    db[idx].uploadSignature = newSignatureUrl;
-                    db[idx].signatureUrl = newSignatureUrl;
-                }
-
-                const data = await ApiGateway.post('/bridge/save', db[idx]);
+                const data = await ApiGateway.post('/bridge/save', payload);
                 if (!data) throw new Error("Backend rejected the student update");
             }
         }
@@ -1834,24 +1866,32 @@ window.reinstateSuspendedExecutive = async function (roleKey, originalId) {
     }
 };
 
-window.openAdminProfileModal = function () {
-    const staffList = window.getStaffRegistrySafe();
-    const me = staffList.find(s => s.id === currentIctAdminStaffId) || window.ROOT_ADMIN_PROFILE || { name: "ICT Administrator" };
-
+window.openAdminProfileModal = async function () {
     const nameNode = document.getElementById('adminNameInput');
-    if (nameNode) nameNode.textContent = me ? (me.fullName || me.name) : "ICT Administrator";
-
     const preview = document.getElementById('modalAdminSigPreview');
     const placeholder = document.getElementById('modalAdminSigPlaceholder');
+    tempAdminSigBase64 = null;
 
-    if (me && me.signatureUrl) {
-        preview.src = window.resolveMediaUrl(me.signatureUrl);
-        preview.classList.remove('hidden');
-        if (placeholder) placeholder.classList.add('hidden');
-    } else {
-        preview.src = '';
-        preview.classList.add('hidden');
-        if (placeholder) placeholder.classList.remove('hidden');
+    try {
+        const me = await ApiGateway.get(`/ict/staff/profile?id=${encodeURIComponent(currentIctAdminStaffId)}`);
+        if (me) {
+            window.ROOT_ADMIN_PROFILE = me;
+            if (nameNode) {
+                if ('value' in nameNode) nameNode.value = me.fullName || "ICT Administrator";
+                nameNode.textContent = me.fullName || "ICT Administrator";
+            }
+            if (me.signatureUrl && preview) {
+                preview.src = window.resolveMediaUrl(me.signatureUrl);
+                preview.classList.remove('hidden');
+                if (placeholder) placeholder.classList.add('hidden');
+            } else if (preview) {
+                preview.src = '';
+                preview.classList.add('hidden');
+                if (placeholder) placeholder.classList.remove('hidden');
+            }
+        }
+    } catch (e) {
+        console.warn("Could not fetch live admin profile:", e);
     }
 
     const modal = document.getElementById('adminProfileModal');
@@ -1909,20 +1949,31 @@ window.saveAdminProfile = async function () {
         return Swal.fire('Archive Lockout', 'Updating administrator credentials is strictly prohibited in historical view.', 'error');
     }
 
-    const newName = document.getElementById('adminNameInput').value.trim();
+    const nameEl = document.getElementById('adminNameInput');
+    const newName = (nameEl?.value || nameEl?.textContent || '').trim();
     if (!newName) return Swal.fire('Validation Error', 'Administrator name cannot be empty.', 'error');
 
-    const staffList = window.getStaffRegistrySafe();
-    let me = staffList.find(s => s.id === currentIctAdminStaffId) || window.ROOT_ADMIN_PROFILE;
-
-    if (!me) return Swal.fire('Error', 'Could not locate your staff identity record in the Cloud Database.', 'error');
+    let me = window.ROOT_ADMIN_PROFILE;
+    if (!me || !me.trackingRef) {
+        me = await ApiGateway.get(`/ict/staff/profile?id=${encodeURIComponent(currentIctAdminStaffId)}`).catch(() => null);
+    }
+    if (!me) return Swal.fire('Error', 'Could not locate your staff identity record in PostgreSQL.', 'error');
 
     const payloadData = {
-        trackingRef: me.trackingRef || null,
-        staffId: (me.id && me.id.startsWith("REQ-")) ? null : me.id,
-        fullName: newName, phone: me.phone, personalEmail: me.personalEmail, residentialAddress: me.address,
-        nokName: me.nokName, nokPhone: me.nokPhone, qualification: me.qual, staffType: me.staffType, bloodGroup: me.bloodGroup,
-        officialEmail: me.email || null, endDate: me.endDate || null, approvalStatus: me.status || "APPROVED"
+        trackingRef: me.trackingRef,
+        staffId: me.staffId || currentIctAdminStaffId,
+        fullName: newName,
+        phone: me.phone,
+        personalEmail: me.personalEmail,
+        residentialAddress: me.residentialAddress,
+        nokName: me.nokName,
+        nokPhone: me.nokPhone,
+        qualification: me.qualification,
+        staffType: me.staffType || "OFFICIAL",
+        bloodGroup: me.bloodGroup,
+        officialEmail: me.officialEmail,
+        endDate: me.endDate || null,
+        approvalStatus: me.approvalStatus || "APPROVED"
     };
 
     const formData = new FormData();
@@ -1935,10 +1986,11 @@ window.saveAdminProfile = async function () {
     try {
         const data = await ApiGateway.postFormData('/ict/staff/onboard', formData);
         if (data) {
+            sessionStorage.setItem('guss_user_name', newName);
             await window.syncPostgresToLocal(true);
             window.resolveIctAdminIdentity();
-            Swal.fire('Profile Updated', "Success: ICT Administrator profile & digital signature stamp updated in the Cloud Vault.", 'success');
-            if (typeof window.closeAdminProfileModal === 'function') window.closeAdminProfileModal();
+            Swal.fire('Profile Updated', "ICT Administrator profile & digital signature stamp updated in the PostgreSQL Vault.", 'success');
+            window.closeAdminProfileModal();
         }
     } catch (error) {
         Swal.fire('Critical Error', error.message || "Connection to Cloud Vault failed.", 'error');
@@ -1950,20 +2002,28 @@ window.generateMasterVaultKey = async function () {
         return Swal.fire('Archive Lockout', 'Master Vault Keys can only be generated in LIVE operational mode.', 'error');
     }
 
-    const res = await Swal.fire({
-        title: 'CRITICAL SECURITY NOTICE',
-        text: 'Generating a new Master Vault Key will permanently overwrite and invalidate any existing keys. Are you ready to initialize the Key Ceremony?',
-        icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'Yes, Initialize Ceremony'
+    const authRes = await Swal.fire({
+        title: 'LEVEL 5 KEY CEREMONY',
+        html: 'Generating a new Master Vault Key will permanently invalidate any previous keys.<br><br>Enter your ICT Admin / Director Password to authorize:',
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        confirmButtonText: 'Authorize Ceremony'
     });
 
-    if (!res.isConfirmed) return;
+    if (!authRes.isConfirmed || !authRes.value) return;
 
-    const btn = window.event ? window.event.currentTarget : null;
-    let ogHtml = "";
-    if (btn) { ogHtml = btn.innerHTML; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generating PDF...`; btn.disabled = true; }
+    const btn = document.getElementById('btnGenerateVaultKey');
+    let ogHtml = btn ? btn.innerHTML : "";
+    if (btn) { btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generating PDF...`; btn.disabled = true; }
 
     try {
-        const blob = await secureBlobFetch('/ict/vault/generate-key', { staffId: currentIctAdminStaffId });
+        const blob = await ApiGateway.postBlob('/ict/vault/generate-key', {
+            staffId: currentIctAdminStaffId,
+            adminPassword: authRes.value
+        });
         if (blob) {
             const pdfBlob = new Blob([blob], { type: 'application/pdf' });
             const blobUrl = window.URL.createObjectURL(pdfBlob);
@@ -1972,7 +2032,7 @@ window.generateMasterVaultKey = async function () {
             window.open(blobUrl, '_blank');
         }
     } catch (err) {
-        Swal.fire('Critical Error', "Failed to reach the Central Vault.", 'error');
+        Swal.fire('Ceremony Rejected', err.message || "Failed to generate Master Vault Key.", 'error');
     } finally {
         if (btn) { btn.innerHTML = ogHtml; btn.disabled = false; }
     }

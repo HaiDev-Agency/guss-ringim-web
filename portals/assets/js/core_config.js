@@ -1,37 +1,152 @@
 export const ENV = {
     isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
+    isStaging: window.location.hostname.includes('vercel.app'),
     get API_BASE_URL() {
-        return this.isDev ? 'http://127.0.0.1:8080' : 'https://throbbing-dribble-twelve.ngrok-free.dev';
+        if (this.isDev) return 'http://127.0.0.1:8080';
+        // Points Vercel & Production directly to your OCI Server over HTTPS
+        return 'https://152.70.5.104.sslip.io';
     }
 };
 
+// ============================================================================
+// BROWSER-WIDE CROSS-TAB SESSION SYNCHRONIZER (Facebook / X / IG Standard)
+// Automatically mirrors active session keys across all tabs in the browser
+// ============================================================================
+const PERSISTENT_SESSION_KEYS = [
+    'guss_access_token', 'guss_user_role', 'guss_staff_id', 'guss_user_name',
+    'guss_photo_url', 'guss_email', 'guss_staff_type', 'guss_signature_url',
+    'guss_student_session_nin', 'rinoba_session'
+];
+
+export function syncSessionAcrossTabs() {
+    const masterToken = localStorage.getItem('guss_access_token') || localStorage.getItem('rinoba_access_token');
+    const tabToken = sessionStorage.getItem('guss_access_token');
+
+    // Case 1: User just logged in on THIS tab -> promote to localStorage for all tabs
+    if (tabToken && !masterToken) {
+        PERSISTENT_SESSION_KEYS.forEach(k => {
+            const val = sessionStorage.getItem(k);
+            if (val !== null) localStorage.setItem(k, val);
+        });
+        return;
+    }
+
+    // Case 2: No master token exists in localStorage -> ensure this tab's sessionStorage is also clean
+    if (!masterToken) {
+        sessionStorage.clear();
+        return;
+    }
+
+    // Case 3: Master token exists -> validate expiration & hydrate this tab's sessionStorage
+    try {
+        const payload = JSON.parse(atob(masterToken.split('.')[1]));
+        if (payload.exp && Date.now() < payload.exp * 1000) {
+            PERSISTENT_SESSION_KEYS.forEach(k => {
+                const val = localStorage.getItem(k);
+                if (val !== null && !sessionStorage.getItem(k)) sessionStorage.setItem(k, val);
+            });
+            if (!sessionStorage.getItem('guss_access_token')) {
+                sessionStorage.setItem('guss_access_token', masterToken);
+            }
+            if (!sessionStorage.getItem('rinoba_session') && localStorage.getItem('rinoba_session_profile')) {
+                sessionStorage.setItem('rinoba_session', localStorage.getItem('rinoba_session_profile'));
+                sessionStorage.setItem('guss_user_role', 'ROLE_ALUMNUS');
+            }
+        } else {
+            clearAllSessionStorage();
+        }
+    } catch (_) {
+        clearAllSessionStorage();
+    }
+}
+
+export function clearAllSessionStorage() {
+    sessionStorage.clear();
+    PERSISTENT_SESSION_KEYS.forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem('rinoba_access_token');
+    localStorage.removeItem('rinoba_session_profile');
+    localStorage.removeItem('rinoba_pending_connect_id');
+    localStorage.setItem('guss_logout_pulse', Date.now().toString());
+}
+
+if (typeof window !== 'undefined') {
+    syncSessionAcrossTabs();
+    window.syncSessionAcrossTabs = syncSessionAcrossTabs;
+    window.clearAllSessionStorage = clearAllSessionStorage;
+
+    // Cross-Tab Logout Listener: If another tab logs out, immediately wipe this tab and reload
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'guss_logout_pulse') {
+            sessionStorage.clear();
+            window.location.reload();
+        }
+    });
+}
+
+export function normalizeRoleKey(rawKey) {
+    if (!rawKey) return 'ROLE_STAFF';
+    const key = String(rawKey).trim().toUpperCase()
+        .replace(/^GUSS_STATUTORY_/, '')
+        .replace(/^GUSS_/, '')
+        .replace(/^ROLE_/, '');
+
+    switch (key) {
+        case 'DIRECTOR': return 'ROLE_DIRECTOR';
+        case 'DD_ADMIN':
+        case 'DEPUTY_DIR_ADMIN': return 'ROLE_DEPUTY_DIR_ADMIN';
+        case 'DD_ACADEMICS':
+        case 'DEPUTY_DIR_ACADEMICS': return 'ROLE_DEPUTY_DIR_ACADEMICS';
+        case 'BURSAR': return 'ROLE_BURSAR';
+        case 'CHIEF_EXAMINER': return 'ROLE_CHIEF_EXAMINER';
+        case 'ICT_ADMIN': return 'ROLE_ICT_ADMIN';
+        case 'ADMISSIONS_OFFICER':
+        case 'ADMISSIONS_DIRECTOR': return 'ROLE_ADMISSIONS_OFFICER';
+        case 'CSO': return 'ROLE_CSO';
+        case 'WEB_ADMIN': return 'ROLE_WEB_ADMIN';
+        case 'LIBRARY_MASTER': return 'ROLE_LIBRARY_MASTER';
+        case 'HOUSE_WARDEN': return 'ROLE_HOUSE_WARDEN';
+        case 'OFFICIAL': return 'ROLE_OFFICIAL';
+        case 'STAFF': return 'ROLE_STAFF';
+        case 'STUDENT': return 'ROLE_STUDENT';
+        case 'APPLICANT': return 'ROLE_APPLICANT';
+        case 'ALUMNUS': return 'ROLE_ALUMNUS';
+        default: return `ROLE_${key}`;
+    }
+}
+
+export function resolveMediaUrl(url, fallbackName = 'User') {
+    if (!url || String(url).trim() === '' || String(url).includes('ui-avatars.com')) {
+        return `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=0F172A&color=fff&bold=true`;
+    }
+    const clean = String(url).trim();
+    if (clean.startsWith('http://') || clean.startsWith('https://') || clean.startsWith('data:')) {
+        return clean;
+    }
+    let path = clean.replace(/^\/+/, '');
+    if (!path.startsWith('uploads/')) {
+        path = `uploads/${path}`;
+    }
+    return `${ENV.API_BASE_URL}/${path}`;
+}
+
+if (typeof window !== 'undefined') {
+    window.resolveMediaUrl = resolveMediaUrl;
+    window.normalizeRoleKey = normalizeRoleKey;
+}
+
 export function getAuthHeaders() {
-    return {
+    syncSessionAcrossTabs();
+    const headers = {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + (sessionStorage.getItem('guss_access_token') || ''),
-        'ngrok-skip-browser-warning': 'true'
+        'Authorization': 'Bearer ' + (sessionStorage.getItem('guss_access_token') || '')
     };
+    return headers;
 }
 
 export function getMultipartAuthHeaders() {
-    return {
-        'Authorization': 'Bearer ' + (sessionStorage.getItem('guss_access_token') || ''),
-        'ngrok-skip-browser-warning': 'true'
+    syncSessionAcrossTabs();
+    const headers = {
+        'Authorization': 'Bearer ' + (sessionStorage.getItem('guss_access_token') || '')
     };
-}
-// Global Ngrok free-tier warning bypass for all legacy/direct fetch() report & media calls
-if (typeof window !== 'undefined' && !window.__gussFetchPatched) {
-    window.__gussFetchPatched = true;
-    const _origFetch = window.fetch.bind(window);
-    window.fetch = function(resource, init = {}) {
-        const url = typeof resource === 'string' ? resource : (resource?.url || '');
-        if (url.includes('ngrok-free.dev') || url.includes('ngrok.io') || url.startsWith('/api')) {
-            const headers = new Headers(init.headers || (resource instanceof Request ? resource.headers : undefined));
-            if (!headers.has('ngrok-skip-browser-warning')) {
-                headers.set('ngrok-skip-browser-warning', 'true');
-            }
-            init = { ...init, headers };
-        }
-        return _origFetch(resource, init);
-    };
+    return headers;
 }

@@ -8,11 +8,12 @@ import { CoreUI } from './core_ui.js';
 import { SessionManager } from './session_manager.js';
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
-    return ENV.API_BASE_URL + '/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };
 
 let currentDDAdminStaffId = sessionStorage.getItem('guss_staff_id');
@@ -318,7 +319,7 @@ window.syncPostgresToLocal = async function () {
     try {
         const [confRes, staffRes, stdRes, boardRes, delRes] = await Promise.all([
             ApiGateway.get('/config/all').catch(() => null),
-            ApiGateway.get('/ict/staff/all-lightweight').catch(() => null),
+            ApiGateway.get('/ict/staff/all-lightweight?includeUnapproved=true').catch(() => null),
             ApiGateway.get('/bridge/all-lightweight').catch(() => null),
             ApiGateway.get('/ict/statutory/board').catch(() => null),
             ApiGateway.get('/director/delegations').catch(() => null)
@@ -817,24 +818,34 @@ window.reviewLeaveRequest = async function (leaveId, action, currentStart, curre
         newEnd = dateRes.value.e;
     }
 
-    const { value: remarks } = await Swal.fire({
+    const { value: formVals } = await Swal.fire({
         title: action === 'APPROVE' ? 'Finalize Approval' : 'Reject Leave',
-        input: 'text',
-        inputLabel: 'Administrative Remarks (Optional)',
+        html: `
+            <input id="swalLeaveRemarks" class="w-full p-3 border border-slate-300 rounded-xl text-xs mb-3" placeholder="Administrative Remarks (Optional)">
+            <input id="swalLeavePass" type="password" class="w-full p-3 border border-slate-300 rounded-xl text-xs" placeholder="Enter Admin Password">
+        `,
         showCancelButton: true,
         confirmButtonColor: action === 'APPROVE' ? '#10b981' : '#ef4444',
-        confirmButtonText: action === 'APPROVE' ? 'Approve Leave' : 'Reject Leave'
+        confirmButtonText: action === 'APPROVE' ? 'Approve Leave' : 'Reject Leave',
+        preConfirm: () => {
+            const remarks = document.getElementById('swalLeaveRemarks').value.trim();
+            const pass = document.getElementById('swalLeavePass').value;
+            if (!pass) { Swal.showValidationMessage('Admin Password is required.'); return false; }
+            return { remarks, pass };
+        }
     });
 
-    if (remarks === undefined) return;
+    if (!formVals) return;
 
     try {
-        let url = `/dd/admin/welfare/leave/review/${leaveId}?action=${action}&remarks=${encodeURIComponent(remarks)}`;
+        let url = `/dd/admin/welfare/leave/review/${leaveId}?action=${action}&remarks=${encodeURIComponent(formVals.remarks)}`;
         if (action === 'APPROVE') {
             url += `&newStartDate=${encodeURIComponent(newStart)}&newEndDate=${encodeURIComponent(newEnd)}`;
         }
 
-        await ApiGateway.post(url, {});
+        // Pass the admin password in the body for Zero-Trust verification
+        await ApiGateway.post(url, { adminPassword: formVals.pass });
+
         Swal.fire('Success', `Leave request ${action.toLowerCase()}d successfully.`, 'success');
         window.fetchPendingLeaves();
         window.renderWelfareTable();
@@ -903,36 +914,9 @@ window.logDisciplinaryAction = async function () {
 
     if (!admNo || !reason || !penalty) return Swal.fire('Validation Error', "Please complete all disciplinary fields.", 'error');
 
-    let db = window.getStudentRegistrySafe();
-    const studentIndex = db.findIndex(s => s.admNo === admNo);
-    if (studentIndex === -1) return Swal.fire('Error', 'Student not found in registry.', 'error');
-
-    let student = db[studentIndex];
-    let isExpulsionTriggered = false;
-    let expulsionReason = "";
-
-    let suspensionCount = 0;
-    if (student.disciplinaryFlags && student.disciplinaryFlags !== 'PARDONED') {
-        const pastFlags = String(student.disciplinaryFlags).split(' | ');
-        suspensionCount = pastFlags.filter(f => f.includes('[Suspension]')).length;
-    }
-
-    if (severity === 'Dismissal') {
-        isExpulsionTriggered = true;
-        expulsionReason = "Level 4 Infraction (Immediate Dismissal)";
-    } else if (severity === 'Suspension' && suspensionCount >= 2) {
-        isExpulsionTriggered = true;
-        expulsionReason = "Maximum Suspension Limit Reached (3 Strikes)";
-    }
-
-    let warningText = `Officially log a <b>${severity}</b> infraction against ${admNo}.`;
-    if (isExpulsionTriggered) {
-        warningText = `<span class='text-red-600 font-black'>CRITICAL: This action will trigger IMMEDIATE EXPULSION (${expulsionReason}). The student's status will be set to REJECTED globally.</span>`;
-    }
-
     const authRes = await Swal.fire({
         title: 'Zero-Trust Authorization',
-        html: `${warningText}<br><br>Enter Admin Password to execute:`,
+        html: `Officially log a <b>${severity}</b> infraction against ${admNo}.<br><br>Enter Admin Password to execute:`,
         input: 'password',
         inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
         icon: 'warning',
@@ -944,22 +928,15 @@ window.logDisciplinaryAction = async function () {
     if (!authRes.isConfirmed || !authRes.value) return;
 
     try {
-        await ApiGateway.post('/dd/admin/discipline/log', {
+        const res = await ApiGateway.post('/dd/admin/discipline/log', {
             admNo: admNo,
-            category: isExpulsionTriggered ? 'Dismissal' : severity,
+            category: severity,
             reason: reason,
             penalty: penalty,
             adminPassword: authRes.value
         });
 
-        if (isExpulsionTriggered) {
-            student.status = 'REJECTED';
-            student.assignedClass = 'EXPELLED';
-            student.assignedHostel = 'EXPELLED';
-            await ApiGateway.post('/bridge/save', student);
-        }
-
-        Swal.fire(isExpulsionTriggered ? 'Expulsion Executed' : 'Infraction Logged', "Action locked into Central Database.", 'success');
+        Swal.fire('Success', res.message, 'success');
         studentInputEl.value = ''; reasonEl.value = ''; penaltyEl.value = '';
         window.renderDisciplineRegistry();
     } catch (error) {

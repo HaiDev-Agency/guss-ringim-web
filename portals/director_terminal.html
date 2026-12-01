@@ -22,16 +22,25 @@
     <!-- Security Guard to intercept unauthorized access -->
     <script type="module" src="assets/js/security_guard.js"></script>
 
-
     <link rel="icon" type="image/png" href="assets/images/Adobe_Express_file.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-
     <script>
         tailwind.config = { theme: { extend: { colors: { gussGreen: '#005A36', gussGold: '#D4AF37', gussNavy: '#0F172A', gussDark: '#0B1120' } } } }
     </script>
+
+    <style>
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
 
     <!-- SweetAlert2 UI Framework -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -52,12 +61,11 @@
                 <i class="fa-solid fa-crown text-yellow-400"></i> Role: School Director
             </span>
             <span class="font-bold text-slate-200 tracking-wide border-l border-slate-700 pl-4">
-                <i class="fa-regular fa-circle-user mr-1 text-gussGold"></i> <span id="activeDirectorNameDisplay">Root
-                    Admin</span>
+                <i class="fa-regular fa-circle-user mr-1 text-gussGold"></i> <span
+                    id="activeDirectorNameDisplay">Executive Director</span>
             </span>
         </div>
         <div class="flex items-center gap-3 font-bold tracking-wider">
-            <!--  ENTERPRISE NETWORK TELEMETRY BADGE -->
             <span id="networkPingBadge"
                 class="bg-slate-800 px-3 py-1 rounded-md border border-slate-700 flex items-center gap-2 shadow-inner cursor-help ml-2"
                 title="Server Latency">
@@ -65,7 +73,6 @@
                 <span id="networkPingText" class="text-[10px] font-mono font-bold text-emerald-400">SYNCING...</span>
             </span>
 
-            <!--  GLOBAL SESSION & TERM CONTROLLER -->
             <div class="hidden md:flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded-lg p-1 shadow-inner ml-2"
                 id="globalTimeMachineWidget">
                 <button onclick="SessionManager.resetToLive()" id="tmLiveBtn"
@@ -88,7 +95,7 @@
                 </select>
             </div>
 
-            <button onclick="window.location.href='staff_login.html'"
+            <button onclick="executeSystemLogout()"
                 class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-3.5 py-1 rounded-md transition-colors flex items-center gap-2 shadow-sm">
                 <i class="fa-solid fa-power-off"></i> System Exit
             </button>
@@ -153,8 +160,8 @@
                     <h4 class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Staff</h4>
                     <p class="text-3xl font-black text-gussNavy" id="telStaff">0</p>
                     <p class="text-[10px] text-slate-500 font-bold mt-1"><i
-                            class="fa-solid fa-check-circle text-emerald-500 mr-1"></i> <span
-                            id="telStaffApproved">0</span> Approved</p>
+                            class="fa-solid fa-check-circle text-emerald-500 mr-1"></i> <span id="telStaffApproved">0
+                            Approved</span></p>
                 </div>
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden group">
                     <div
@@ -179,12 +186,12 @@
                 </div>
             </div>
 
-            <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm min-h-[600px]">
+            <!-- UNIFIED TAB WORKSPACE CARD -->
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm min-h-[540px]">
                 <div class="flex gap-2 border-b border-slate-200 pb-4 mb-6 overflow-x-auto no-scrollbar">
                     <button onclick="switchDirTab('delegation')" id="tabBtnDel"
                         class="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-gussNavy text-white shadow-md whitespace-nowrap"><i
                             class="fa-solid fa-network-wired mr-1"></i> Delegation</button>
-                    <!--  NEW: Comms Tab Added Here -->
                     <button onclick="switchDirTab('comms')" id="tabBtnComms"
                         class="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:bg-slate-100 whitespace-nowrap"><i
                             class="fa-solid fa-paper-plane mr-1 text-indigo-500"></i> Dispatcher</button>
@@ -200,6 +207,9 @@
                     <button onclick="switchDirTab('hr')" id="tabBtnHR"
                         class="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:bg-slate-100 whitespace-nowrap"><i
                             class="fa-solid fa-folder-open mr-1"></i> HR Archives</button>
+                    <button onclick="switchDirTab('treasury')" id="tabBtnTreasury"
+                        class="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:bg-slate-100 whitespace-nowrap"><i
+                            class="fa-solid fa-vault mr-1"></i> Treasury Approvals</button>
                 </div>
 
                 <div id="tabDelegation" class="animate-fade-in">
@@ -212,7 +222,6 @@
                             <select id="staffSelect"
                                 class="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-400 focus:outline-none"></select>
                         </div>
-                        <!--   Replaced input with the unified SweetAlert button -->
                         <button onclick="guiDelegateRole()"
                             class="bg-gussNavy hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider px-6 py-2.5 rounded-xl shadow-md transition-all whitespace-nowrap w-full md:w-auto">
                             <i class="fa-solid fa-user-plus mr-1"></i> Delegate Role
@@ -233,9 +242,8 @@
                     </div>
                 </div>
 
-                <!--  NEW: Executive Communications Hub -->
+                <!-- TAB 2: Executive Communications Hub -->
                 <div id="tabComms" class="hidden animate-fade-in space-y-6">
-                    <!-- Internal Dispatch -->
                     <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-5 shadow-sm">
                         <h3
                             class="text-sm font-black text-indigo-900 uppercase tracking-wide mb-3 border-b border-indigo-200 pb-2">
@@ -277,7 +285,6 @@
                         </div>
                     </div>
 
-                    <!-- External Dispatch -->
                     <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 shadow-sm">
                         <h3
                             class="text-sm font-black text-emerald-900 uppercase tracking-wide mb-3 border-b border-emerald-200 pb-2">
@@ -331,6 +338,7 @@
                     </div>
                 </div>
 
+                <!-- TAB 3: Exams Oversight -->
                 <div id="tabOversight" class="hidden animate-fade-in">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse whitespace-nowrap">
@@ -347,6 +355,7 @@
                     </div>
                 </div>
 
+                <!-- TAB 4: Discipline -->
                 <div id="tabDiscipline" class="hidden animate-fade-in">
                     <div class="flex flex-col sm:flex-row justify-between items-end mb-4 gap-4">
                         <select id="disciplineFilter" onchange="renderDisciplineTable()"
@@ -405,6 +414,7 @@
                     </div>
                 </div>
 
+                <!-- TAB 6: HR Archives -->
                 <div id="tabHR" class="hidden animate-fade-in">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse whitespace-nowrap">
@@ -421,10 +431,43 @@
                     </div>
                 </div>
 
+                <!-- TAB 7: TREASURY APPROVALS (NESTED INSIDE THE WORKSPACE CARD!) -->
+                <div id="tabTreasury" class="hidden animate-fade-in">
+                    <div
+                        class="border-b border-slate-200 pb-4 mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3">
+                        <div>
+                            <h2 class="text-base font-black text-gussNavy uppercase tracking-wide">
+                                <i class="fa-solid fa-money-bill-transfer mr-2 text-emerald-600"></i> Pending Treasury
+                                Disbursements
+                            </h2>
+                            <p class="text-xs text-slate-500 font-medium mt-1">Review and authorize expenditure payment
+                                vouchers drafted by the Central Bursary.</p>
+                        </div>
+                        <span
+                            class="bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-xl border border-amber-200 shadow-sm">Maker-Checker
+                            Protocol</span>
+                    </div>
+                    <div class="overflow-x-auto w-full">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead
+                                class="bg-slate-100 text-[10px] uppercase tracking-widest text-slate-600 font-black border-b border-slate-200">
+                                <tr>
+                                    <th class="py-3 px-4">Voucher No</th>
+                                    <th class="py-3 px-4">Category & Beneficiary</th>
+                                    <th class="py-3 px-4">Amount</th>
+                                    <th class="py-3 px-4">Drafted By</th>
+                                    <th class="py-3 px-4 text-right">Director Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="treasuryApprovalsBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+
             </div>
         </div>
 
-        <!--   Massively Upgraded Watchdog Logs UI -->
+        <!-- Watchdog Live Logs -->
         <div
             class="lg:col-span-4 bg-slate-900 rounded-3xl overflow-hidden shadow-xl border border-slate-800 flex flex-col h-[750px] sticky top-24">
             <div class="bg-black/60 p-4 border-b border-slate-800 flex flex-col gap-4 shrink-0">
@@ -444,11 +487,9 @@
                             placeholder="Search log history..."
                             class="w-full bg-slate-800 border border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500">
                     </div>
-                    <!--   Month filter removed, precise Date search remains -->
                     <input type="date" id="logDateFilter" onchange="executeLogSearch()"
                         class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-[10px] font-bold text-slate-400 focus:outline-none">
                 </div>
-                <!--  DYNAMIC ALIGNED CATEGORY CHIPS -->
                 <div class="flex gap-2 overflow-x-auto pb-1 no-scrollbar items-center" id="logFilterChips">
                     <button onclick="filterLogs('ALL')"
                         class="px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-[9px] font-black uppercase whitespace-nowrap shadow-sm">All
@@ -475,7 +516,6 @@
                 class="p-4 overflow-y-auto flex-1 font-mono text-[10px] text-slate-400 scroll-smooth no-scrollbar">
             </div>
         </div>
-
     </main>
 
     <div id="dossierModal"
@@ -572,9 +612,7 @@
         </div>
     </div>
 
-    <!-- ========================================================= -->
-    <!-- TENURE SQUEEZER & EXTENDER MODAL                          -->
-    <!-- ========================================================= -->
+    <!-- TENURE SQUEEZER & EXTENDER MODAL -->
     <div id="tenureModal"
         class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[110] items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-5 animate-fade-in">

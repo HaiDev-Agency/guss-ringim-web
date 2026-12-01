@@ -26,6 +26,20 @@ async function secureBlobFetch(endpoint, payload = null, method = 'POST') {
     return response.blob();
 }
 
+window.resolveMediaUrl = function (url) {
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
+    if (url.startsWith('http') || url.startsWith('data:')) return url;
+    let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
+    if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
+};
+
+const resolveMedia = window.resolveMediaUrl;
+function syncAcademicSession() {
+    SessionManager.updateLiveIndicator();
+}
+
 // ==========================================
 // 1. ENTERPRISE STATE & CONSTANTS
 // ==========================================
@@ -211,6 +225,7 @@ async function bootSystemData() {
 
         fetchLogs();
         fetchDisciplineRecords();
+        fetchEpochArchives();
     } catch (e) {
         Swal.fire('Boot Failure', 'Unable to synchronize with the Central Java Node.', 'error');
     }
@@ -239,14 +254,6 @@ function renderAllDashboards() {
     renderCertsTable();
     window.renderHRTable();
 }
-
-function resolveMedia(url) {
-    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
-    if (url.startsWith('http') || url.startsWith('data:')) return url;
-    return `${ENV.API_BASE_URL}/${url.replace(/^\/+/, '')}`;
-}
-
-window.resolveMediaUrl = resolveMedia;
 
 // ==========================================
 // 4. TELEMETRY & DASHBOARD METRICS
@@ -811,14 +818,16 @@ window.executeLogSearch = function () {
     if (!container) return;
     container.innerHTML = '';
 
+    const allowedTags = new Set(['SYSTEM', 'GOVERNANCE', 'EXECUTIVE', 'COMMUNICATION', 'COMMS', 'DISCIPLINE', 'HR', 'ACADEMICS', 'EXAM', 'FINANCE']);
+
     let filtered = App.data.logs.filter(l => {
         const msg = l.message || '';
-        //  CLEANUP: Suppress any individual SMTP delivery noise
-        if (msg.startsWith("EMAIL DELIVERED:") || msg.startsWith("EMAIL FAILED:")) return false;
-
-        if (App.ui.logFilter === 'ALL') return true;
         const dbTag = (l.tag || '').toUpperCase();
 
+        if (!allowedTags.has(dbTag)) return false;
+        if (msg.startsWith("EMAIL DELIVERED:") || msg.startsWith("EMAIL FAILED:") || msg.includes("CRITICAL SYSTEM FAULT")) return false;
+
+        if (App.ui.logFilter === 'ALL') return true;
         if (App.ui.logFilter === 'SYSTEM' && (dbTag === 'SYSTEM' || dbTag === 'GOVERNANCE')) return true;
         if (App.ui.logFilter === 'EXECUTIVE' && dbTag === 'EXECUTIVE') return true;
         if (App.ui.logFilter === 'COMMUNICATION' && (dbTag === 'COMMUNICATION' || dbTag === 'COMMS')) return true;
@@ -1188,23 +1197,27 @@ function toggleReadonly(isArchived) {
 // 12. UI TABBING & DIRECTOR PROFILE
 // ==========================================
 window.switchDirTab = function (tabName) {
-    const tabs = ['delegation', 'oversight', 'discipline', 'certs', 'hr', 'comms'];
-    const btnMap = { 'delegation': 'tabBtnDel', 'oversight': 'tabBtnOver', 'discipline': 'tabBtnDisc', 'certs': 'tabBtnCerts', 'hr': 'tabBtnHR', 'comms': 'tabBtnComms' };
-    const contentMap = { 'delegation': 'tabDelegation', 'oversight': 'tabOversight', 'discipline': 'tabDiscipline', 'certs': 'tabCerts', 'hr': 'tabHR', 'comms': 'tabComms' };
+    const tabs = ['delegation', 'oversight', 'discipline', 'certs', 'hr', 'comms', 'treasury'];
+    const btnMap = { 'delegation': 'tabBtnDel', 'oversight': 'tabBtnOver', 'discipline': 'tabBtnDisc', 'certs': 'tabBtnCerts', 'hr': 'tabBtnHR', 'comms': 'tabBtnComms', 'treasury': 'tabBtnTreasury' };
+    const contentMap = { 'delegation': 'tabDelegation', 'oversight': 'tabOversight', 'discipline': 'tabDiscipline', 'certs': 'tabCerts', 'hr': 'tabHR', 'comms': 'tabComms', 'treasury': 'tabTreasury' };
 
     tabs.forEach(t => {
         const btn = document.getElementById(btnMap[t]);
         const content = document.getElementById(contentMap[t]);
-        if (btn) btn.className = "px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:bg-slate-100 whitespace-nowrap";
-        if (content) content.classList.add('hidden');
+        if (!btn || !content) return;
+
+        if (t === tabName) {
+            btn.className = "px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-white shadow-sm text-gussNavy border border-slate-200 whitespace-nowrap";
+            content.classList.remove('hidden');
+            content.classList.add('block');
+        } else {
+            btn.className = "px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:bg-slate-100 whitespace-nowrap";
+            content.classList.add('hidden');
+            content.classList.remove('block');
+        }
     });
 
-    const activeBtn = document.getElementById(btnMap[tabName]);
-    const activeContent = document.getElementById(contentMap[tabName]);
-
-    if (activeBtn) activeBtn.className = "px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-gussNavy text-white shadow-md whitespace-nowrap";
-    if (activeContent) activeContent.classList.remove('hidden');
-    if (App.ui.epochView !== 'LIVE') toggleReadonly(true);
+    if (tabName === 'treasury') window.loadTreasuryApprovals();
 }
 
 // ==========================================
@@ -1285,4 +1298,87 @@ window.executeExternalDispatch = async function () {
             window.fetchLogs();
         }
     } catch (e) { Swal.fire('Error', e.message || 'Network connection failed.', 'error'); }
+};
+
+// =========================================================================
+// TREASURY APPROVALS (MAKER-CHECKER)
+// =========================================================================
+window.loadTreasuryApprovals = async function () {
+    const tbody = document.getElementById('treasuryApprovalsBody');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="5" class="py-12 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-spinner fa-spin text-3xl mb-3 block"></i> Fetching Vouchers...</td></tr>';
+
+    try {
+        const activeContext = SessionManager.getCurrentContextString();
+        const exps = await ApiGateway.get(`/bursary/expenditures?session=${encodeURIComponent(activeContext)}`);
+        const pending = exps.filter(e => e.status === 'PENDING_DIRECTOR_APPROVAL');
+
+        if (pending.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="py-12 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-check-double text-3xl mb-3 opacity-30 block"></i> No pending disbursement vouchers.</td></tr>`;
+            return;
+        }
+
+        const isHistorical = SessionManager.isHistoricalArchiveMode();
+        tbody.innerHTML = pending.map(e => {
+            const actionHtml = isHistorical
+                ? `<span class="text-[10px] text-slate-400 font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
+                : `<button onclick="approveVoucher('${e.id}', '${e.voucherNo}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase mr-1 shadow-sm"><i class="fa-solid fa-check"></i> Approve</button>
+                   <button onclick="rejectVoucher('${e.id}', '${e.voucherNo}')" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase shadow-sm"><i class="fa-solid fa-xmark"></i> Reject</button>`;
+
+            return `
+            <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
+                <td class="py-3 px-4 font-mono font-black text-rose-800">${DOMPurify.sanitize(e.voucherNo)}</td>
+                <td class="py-3 px-4">
+                    <div class="font-black text-slate-800 uppercase">${DOMPurify.sanitize(e.beneficiary)}</div>
+                    <div class="text-[10px] text-slate-500">${DOMPurify.sanitize(e.category.replace(/_/g, ' '))} • ${DOMPurify.sanitize(e.description)}</div>
+                </td>
+                <td class="py-3 px-4 font-mono font-black text-rose-700">₦${Number(e.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</td>
+                <td class="py-3 px-4 text-[10px] font-bold text-slate-600 uppercase">${DOMPurify.sanitize(e.recordedBy)}</td>
+                <td class="py-3 px-4 text-right">${actionHtml}</td>
+            </tr>`;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-12 text-center text-red-500 font-bold text-xs">Failed to load vouchers.</td></tr>`;
+    }
+};
+
+window.approveVoucher = async function (id, voucherNo) {
+    const { value: formVals } = await Swal.fire({
+        title: `Approve Voucher ${voucherNo}`,
+        html: `<input id="swalApproveNotes" class="w-full p-3 border rounded-xl text-xs mb-3" placeholder="Director Remarks (Optional)"><input id="swalApprovePass" type="password" class="w-full p-3 border rounded-xl text-xs" placeholder="Director Password">`,
+        showCancelButton: true, confirmButtonText: 'Authorize Disbursement', confirmButtonColor: '#10b981',
+        preConfirm: () => {
+            const pass = document.getElementById('swalApprovePass').value;
+            if (!pass) { Swal.showValidationMessage('Password required.'); return false; }
+            return { remarks: document.getElementById('swalApproveNotes').value, pass };
+        }
+    });
+    if (!formVals) return;
+
+    try {
+        await ApiGateway.post(`/bursary/expenditures/${id}/approve`, { remarks: formVals.remarks, adminPassword: formVals.pass });
+        Swal.fire('Disbursed', 'Voucher officially approved.', 'success');
+        window.loadTreasuryApprovals();
+    } catch (e) { Swal.fire('Error', e.message, 'error'); }
+};
+
+window.rejectVoucher = async function (id, voucherNo) {
+    const { value: formVals } = await Swal.fire({
+        title: `Reject Voucher ${voucherNo}`,
+        html: `<input id="swalRejectReason" class="w-full p-3 border rounded-xl text-xs mb-3" placeholder="Mandatory reason for rejection"><input id="swalRejectPass" type="password" class="w-full p-3 border rounded-xl text-xs" placeholder="Director Password">`,
+        showCancelButton: true, confirmButtonText: 'Reject & Void', confirmButtonColor: '#ef4444',
+        preConfirm: () => {
+            const reason = document.getElementById('swalRejectReason').value.trim();
+            const pass = document.getElementById('swalRejectPass').value;
+            if (!reason || !pass) { Swal.showValidationMessage('Reason and Password required.'); return false; }
+            return { reason, adminPassword: pass };
+        }
+    });
+    if (!formVals) return;
+
+    try {
+        await ApiGateway.post(`/bursary/expenditures/${id}/void`, formVals);
+        Swal.fire('Rejected', 'Voucher rejected and voided.', 'success');
+        window.loadTreasuryApprovals();
+    } catch (e) { Swal.fire('Error', e.message, 'error'); }
 };

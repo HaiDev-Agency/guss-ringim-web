@@ -8,11 +8,12 @@ import { SessionManager } from './session_manager.js';
 import { CoreUI } from './core_ui.js';
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
-    return ENV.API_BASE_URL + '/' + cleanUrl;
+    return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };
 
 window.base64ToBlob = function (base64Data, contentType = 'image/jpeg') {
@@ -646,7 +647,7 @@ window.syncPostgresToLocal = async function () {
     try {
         const [confRes, staffRes, stdRes, boardRes, delRes] = await Promise.all([
             ApiGateway.get('/config/all').catch(() => null),
-            ApiGateway.get('/ict/staff/all-lightweight').catch(() => null),
+            ApiGateway.get('/ict/staff/all-lightweight?includeUnapproved=true').catch(() => null),
             ApiGateway.get('/bridge/all-lightweight').catch(() => null),
             ApiGateway.get('/ict/statutory/board').catch(() => null),
             ApiGateway.get('/director/delegations').catch(() => null)

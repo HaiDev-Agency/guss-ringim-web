@@ -1,10 +1,15 @@
 // =========================================================================
 // G.U.S.S. RINOBA — ALUMNI COMMAND DASHBOARD (ENTERPRISE EDITION)
 // =========================================================================
-import { ENV } from './core_config.js';
+import { ENV, resolveMediaUrl } from './core_config.js';
 import { ApiGateway } from './api_gateway.js';
 
 // 1. GLOBAL VARIABLES & IDENTITY
+if (!sessionStorage.getItem('guss_access_token') && localStorage.getItem('rinoba_access_token')) {
+    sessionStorage.setItem('guss_access_token', localStorage.getItem('rinoba_access_token'));
+    sessionStorage.setItem('rinoba_session', localStorage.getItem('rinoba_session_profile'));
+    sessionStorage.setItem('guss_user_role', 'ROLE_ALUMNUS');
+}
 let currentUser = JSON.parse(sessionStorage.getItem('rinoba_session')) || null;
 let networkThreads = [];
 let currentThreadId = null;
@@ -161,7 +166,7 @@ function hydrateProfileUI() {
     if (document.getElementById('profQuote')) document.getElementById('profQuote').value = currentUser.quote || "";
 
     if (currentUser.photo) {
-        const safePhoto = DOMPurify.sanitize(currentUser.photo);
+        const safePhoto = DOMPurify.sanitize(resolveMediaUrl(currentUser.photo, currentUser.name));
         if (document.getElementById('profileImagePreview')) document.getElementById('profileImagePreview').src = safePhoto;
         if (document.getElementById('dashUserAvatar')) document.getElementById('dashUserAvatar').src = safePhoto;
     }
@@ -189,8 +194,8 @@ async function loadClassmateVouchQueue() {
 
         const isCoord = Boolean(currentUser.isSetCoordinator);
         grid.innerHTML = list.map(c => {
-            const img = c.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=1E3A8A&color=fff`;
-            const proofHtml = c.proofDocumentUrl ? `<a href="${DOMPurify.sanitize(c.proofDocumentUrl)}" target="_blank" class="text-[9px] text-blue-600 font-bold underline block mt-0.5">View Uploaded Proof</a>` : '';
+            const img = resolveMediaUrl(c.photoUrl, c.name);
+            const proofHtml = c.proofDocumentUrl ? `<a href="${DOMPurify.sanitize(resolveMediaUrl(c.proofDocumentUrl))}" target="_blank" class="text-[9px] text-blue-600 font-bold underline block mt-0.5">View Uploaded Proof</a>` : '';
             const actionHtml = c.alreadyVouched
                 ? `<span class="text-[10px] font-black uppercase text-emerald-600"><i class="fa-solid fa-check-double mr-1"></i> Vouched (${c.vouchCount}/2)</span>`
                 : `<div class="flex gap-1.5">
@@ -724,7 +729,7 @@ window.executeElecoAction = async function () {
                     grid.innerHTML += `
                     <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                         <div class="flex items-center gap-4 mb-4 border-b border-slate-100 pb-4">
-                            <img src="${DOMPurify.sanitize(c.image || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff')}" class="w-12 h-12 rounded-full object-cover border-2 border-slate-200">
+                            <img src="${DOMPurify.sanitize(resolveMediaUrl(c.image, c.name) || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff')}" class="w-12 h-12 rounded-full object-cover border-2 border-slate-200">
                             <div>
                                 <h4 class="text-sm font-black text-slate-800 uppercase">${DOMPurify.sanitize(c.name)}</h4>
                                 <span class="text-[9px] font-bold text-rinobaBlue uppercase tracking-widest block mt-0.5">${DOMPurify.sanitize(c.role)}</span>
@@ -765,7 +770,7 @@ window.executeElecoAction = async function () {
                         roleHtml += `
                         <label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-emerald-500 hover:shadow-md transition-all">
                             <input type="radio" name="vote_${role.replace(/\s+/g, '')}" value="${DOMPurify.sanitize(c.id)}" data-portfolio="${DOMPurify.sanitize(role)}" class="w-5 h-5 text-emerald-600 focus:ring-emerald-500">
-                            <img src="${DOMPurify.sanitize(c.image || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff')}" class="w-10 h-10 rounded-full object-cover shadow-sm">
+                            <img src="${DOMPurify.sanitize(resolveMediaUrl(c.image, c.name) || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff')}" class="w-10 h-10 rounded-full object-cover shadow-sm">
                             <span class="font-black text-slate-800 text-sm uppercase">${DOMPurify.sanitize(c.name)}</span>
                         </label>`;
                     });
@@ -784,7 +789,7 @@ window.openDossierModal = function (id) {
     const c = cachedCandidates.find(x => x.id === id);
     if (!c) return;
 
-    document.getElementById('pubManImg').src = DOMPurify.sanitize(c.image || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff');
+    document.getElementById('pubManImg').src = DOMPurify.sanitize(resolveMediaUrl(c.image, c.name) || 'https://ui-avatars.com/api/?name=C&background=1E3A8A&color=fff');
     document.getElementById('pubManName').innerText = DOMPurify.sanitize(c.name);
     document.getElementById('pubManRole').innerText = DOMPurify.sanitize(c.role);
 
@@ -1159,16 +1164,29 @@ window.toggleExpandAlumniText = function (elementId, btnEl) {
 // =========================================================================
 // 9. FINANCIAL LEDGER (REAL API INTEGRATION)
 // =========================================================================
-window.logoutUser = function () {
-    //   Route through the secure logout function if available
-    if (typeof window.executeSystemLogout === 'function') {
-        window.executeSystemLogout();
+window.logoutUser = async function () {
+    const res = await Swal.fire({
+        title: 'Terminate Session?',
+        text: 'Are you sure you want to sign out of your RINOBA account across all tabs?',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        confirmButtonText: 'Yes, Sign Out'
+    });
+    if (!res.isConfirmed) return;
+
+    if (typeof window.clearAllSessionStorage === 'function') {
+        window.clearAllSessionStorage();
     } else {
         sessionStorage.clear();
+        localStorage.removeItem('guss_access_token');
+        localStorage.removeItem('rinoba_access_token');
         localStorage.removeItem('rinoba_session');
-        window.location.href = "alumni_login.html";
+        localStorage.removeItem('rinoba_session_profile');
+        localStorage.setItem('guss_logout_pulse', Date.now().toString());
     }
-}
+    window.location.replace("alumni_login.html");
+};
 
 window.openDonationModal = function () {
     const modal = document.getElementById('donationModal');

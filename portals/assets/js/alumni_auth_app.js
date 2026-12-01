@@ -191,16 +191,29 @@ async function executeLoginProtocol(e) {
         });
 
         if (data) {
+            // 1. Store in sessionStorage (active tab)
             sessionStorage.setItem('guss_access_token', data.token);
             sessionStorage.setItem('rinoba_session', JSON.stringify(data.userProfile));
             sessionStorage.setItem('guss_user_role', 'ROLE_ALUMNUS');
 
+            // 2. Store in localStorage so opening alumni/directory.html in any tab shares the authenticated session
+            localStorage.setItem('rinoba_access_token', data.token);
+            localStorage.setItem('rinoba_session_profile', JSON.stringify(data.userProfile));
+
             submitBtn.innerHTML = '<i class="fa-solid fa-check mr-2"></i> Access Granted';
             submitBtn.className = "w-full bg-emerald-600 text-white py-4 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg";
 
+            const params = new URLSearchParams(window.location.search);
+            const returnTo = params.get('returnTo');
+            const pendingConnectId = localStorage.getItem('rinoba_pending_connect_id');
+
             setTimeout(() => {
-                window.location.replace("alumni_dashboard.html");
-            }, 500);
+                if (!data.requiresPasswordChange && (returnTo === 'directory' || pendingConnectId)) {
+                    window.location.replace("../alumni/directory.html");
+                } else {
+                    window.location.replace("alumni_dashboard.html");
+                }
+            }, 400);
         }
     } catch (error) {
         Swal.fire('Authentication Failed', error.message || "Invalid RINOBA Registration ID or Password.", 'error');

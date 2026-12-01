@@ -75,39 +75,30 @@
                 <i class="fa-solid fa-spinner fa-spin"></i> Syncing...
             </span>
 
-            <div class="flex items-center gap-1 bg-slate-900/80 border border-slate-700 rounded-lg p-1 shadow-inner relative ml-4"
-                id="timeMachineWidget">
-                <button onclick="activateLiveSession()" id="tmLiveBtn"
-                    class="bg-gussNavy text-gussGold px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest shadow-sm border border-slate-600 transition-colors flex items-center gap-1.5">
-                    <span class="relative flex h-2 w-2 mr-1"><span
-                            class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span
-                            class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span>Live
-                </button>
-                <div class="relative">
-                    <button onclick="toggleTmDropdown('tmSessionDropdown')"
-                        class="text-slate-300 hover:text-white px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2">
-                        <span id="tmSessionText">Select Session</span> <i
-                            class="fa-solid fa-chevron-down text-[8px] opacity-70"></i>
-                    </button>
-                    <div id="tmSessionDropdown"
-                        class="hidden absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-2xl border border-slate-200 py-2 z-[70] max-h-64 overflow-y-auto">
-                    </div>
-                </div>
-                <div class="relative">
-                    <button onclick="toggleTmDropdown('tmTermDropdown')" id="tmTermTriggerBtn"
-                        class="text-slate-500 px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2 cursor-not-allowed"
-                        disabled>
-                        <span id="tmTermText">Term</span> <i class="fa-solid fa-chevron-down text-[8px] opacity-70"></i>
-                    </button>
-                    <div id="tmTermDropdown"
-                        class="hidden absolute top-full right-0 mt-2 w-40 bg-white rounded-xl shadow-2xl border border-slate-200 py-2 z-[70] max-h-64 overflow-y-auto">
-                    </div>
-                </div>
+            <!-- Network Telemetry Badge -->
+            <div id="networkPingBadge"
+                class="hidden sm:flex bg-slate-900 px-3 py-1 rounded-md border border-slate-700 items-center gap-2 shadow-inner">
+                <span id="networkPingDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span id="networkPingText"
+                    class="text-[9px] font-mono font-bold text-emerald-500 tracking-widest">SYNCING...</span>
             </div>
 
-            <span id="academicSessionDisplay"
-                class="text-gussGold hidden lg:inline border-l border-slate-700 pl-3">2026/2027 SESSION | 1ST
-                TERM</span>
+            <!-- Unified Time Machine Controls -->
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700 rounded-lg p-1 shadow-inner">
+                <button onclick="SessionManager.resetToLive()" id="tmLiveBtn"
+                    class="bg-gussGreen text-white px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest shadow-sm border border-emerald-600 transition-colors flex items-center gap-1.5">
+                    Live
+                </button>
+                <select id="globalSessionSelect" onchange="SessionManager.setSession(this.value)"
+                    class="bg-slate-800 text-slate-200 text-[10px] font-black uppercase px-2 py-1.5 rounded-md border border-slate-700 focus:outline-none">
+                </select>
+                <select id="globalTermSelect" onchange="SessionManager.setTerm(this.value)"
+                    class="bg-slate-800 text-slate-200 text-[10px] font-black uppercase px-2 py-1.5 rounded-md border border-slate-700 focus:outline-none">
+                    <option value="1ST TERM">1ST TERM</option>
+                    <option value="2ND TERM">2ND TERM</option>
+                    <option value="3RD TERM">3RD TERM</option>
+                </select>
+            </div>
 
             <button onclick="executeSystemLogout()"
                 class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-3 py-1 rounded-md transition-colors flex items-center gap-2 shadow-sm">
@@ -136,85 +127,101 @@
 
     <main class="max-w-7xl w-full mx-auto px-4 py-8 flex-1 flex flex-col gap-6 no-print">
 
-        <div class="flex flex-col xl:flex-row gap-6 justify-between items-start xl:items-end">
-            <div class="flex bg-slate-200/50 p-1.5 rounded-2xl w-full xl:w-auto shadow-sm overflow-x-auto no-scrollbar">
+        <div class="flex flex-col xl:flex-row gap-4 justify-between items-start xl:items-end">
+            <div
+                class="flex bg-slate-200/60 p-1.5 rounded-2xl w-full xl:w-auto shadow-sm overflow-x-auto no-scrollbar gap-1">
                 <button onclick="switchTab('schedules')" id="tabBtnSchedules"
-                    class="flex-1 whitespace-nowrap xl:flex-none px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-white shadow text-gussNavy border border-slate-200"><i
-                        class="fa-solid fa-file-invoice-dollar mr-2"></i> Fee Templates</button>
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all bg-white shadow text-gussNavy border border-slate-200">
+                    <i class="fa-solid fa-file-invoice-dollar mr-1.5"></i> Fee Templates
+                </button>
                 <button onclick="switchTab('ledger')" id="tabBtnLedger"
-                    class="flex-1 whitespace-nowrap xl:flex-none px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy"><i
-                        class="fa-solid fa-money-check-dollar mr-2"></i> Audit Ledger</button>
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-money-check-dollar mr-1.5"></i> Audit Ledger
+                </button>
+                <button onclick="switchTab('reconcile')" id="tabBtnReconcile"
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-scale-unbalanced mr-1.5 text-amber-600"></i> Reconciliation
+                </button>
+                <button onclick="switchTab('expenditures')" id="tabBtnExpenditures"
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-money-bill-transfer mr-1.5 text-rose-600"></i> Expenditures
+                </button>
+                <button onclick="switchTab('refunds')" id="tabBtnRefunds"
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-rotate-left mr-1.5 text-purple-600"></i> Refunds Desk
+                </button>
                 <button onclick="switchTab('enforcement')" id="tabBtnEnforcement"
-                    class="flex-1 whitespace-nowrap xl:flex-none px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy"><i
-                        class="fa-solid fa-gavel mr-2"></i> Defaulters Matrix</button>
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-gavel mr-1.5 text-red-600"></i> Defaulters
+                </button>
+                <button onclick="switchTab('alumni')" id="tabBtnAlumni"
+                    class="whitespace-nowrap px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-gussNavy">
+                    <i class="fa-solid fa-graduation-cap mr-1.5 text-blue-600"></i> Alumni Endowment
+                </button>
             </div>
 
             <div
-                class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col lg:flex-row items-start lg:items-center gap-6 w-full xl:w-auto">
-                <div class="flex flex-col gap-2">
-                    <h3 class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Gateway Status</h3>
-                    <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-                        <span class="text-[10px] font-bold text-slate-600">REMITA PORTAL</span>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="paymentGatewayToggle" class="sr-only peer"
-                                onchange="togglePaymentGateway()">
-                            <div
-                                class="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500">
-                            </div>
-                        </label>
-                    </div>
+                class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center gap-4 w-full xl:w-auto">
+                <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                    <span class="text-[10px] font-black text-slate-600 uppercase">Paystack Portal</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="paymentGatewayToggle" class="sr-only peer"
+                            onchange="togglePaymentGateway()">
+                        <div
+                            class="w-8 h-4 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500">
+                        </div>
+                    </label>
                 </div>
 
-                <div
-                    class="flex flex-col sm:flex-row gap-4 border-t lg:border-t-0 lg:border-l border-slate-200 pt-4 lg:pt-0 lg:pl-6 w-full lg:w-auto">
-                    <div>
-                        <label
-                            class="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Payment
-                            Deadline</label>
-                        <div class="flex items-center gap-2">
-                            <input type="date" id="financeDeadlineInput"
-                                class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-slate-700 focus:outline-none">
-                            <button onclick="setFinancialDeadline()"
-                                class="bg-gussNavy hover:bg-slate-800 text-white text-[9px] font-black uppercase px-2 py-2 rounded transition-all shadow-sm">Enforce</button>
-                        </div>
-                    </div>
-                    <div>
-                        <label
-                            class="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Bursary
-                            Broadcast Engine</label>
-                        <div class="flex items-center gap-2">
-                            <input type="text" id="bursaryBroadcastInput" placeholder="Push financial notice..."
-                                class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-[10px] font-bold text-slate-700 focus:outline-none w-48">
-                            <button onclick="pushBursaryAnnouncement()"
-                                class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[10px] transition-colors shadow-sm"><i
-                                    class="fa-solid fa-paper-plane"></i></button>
-                        </div>
-                    </div>
-                    <div class="flex items-end pl-2">
-                        <button onclick="executeTermArchiving()"
-                            class="bg-slate-800 hover:bg-slate-900 text-white font-black text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg shadow-sm transition-all"><i
-                                class="fa-solid fa-clock-rotate-left mr-1"></i> Archive</button>
-                    </div>
+                <div class="flex items-center gap-1.5">
+                    <input type="date" id="financeDeadlineInput"
+                        class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-slate-700">
+                    <button onclick="setFinancialDeadline()"
+                        class="bg-gussNavy hover:bg-slate-800 text-white text-[9px] font-black uppercase px-2.5 py-2 rounded-lg shadow-sm">Set
+                        Deadline</button>
                 </div>
+
+                <div class="flex items-center gap-1.5">
+                    <input type="text" id="bursaryBroadcastInput" placeholder="Student financial notice..."
+                        class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-[10px] font-bold text-slate-700 w-44">
+                    <button onclick="pushBursaryAnnouncement()" title="Broadcast to Students"
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[10px] shadow-sm">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+
+                <button onclick="exportCashbookCsv()"
+                    class="bg-emerald-700 hover:bg-emerald-800 text-white font-black text-[10px] uppercase tracking-wider px-3.5 py-2 rounded-lg shadow-sm ml-auto">
+                    <i class="fa-solid fa-file-csv mr-1"></i> Cashbook CSV
+                </button>
             </div>
         </div>
 
-        <div
-            class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 shadow-sm flex items-center justify-between w-full">
-            <div class="flex items-center gap-4">
-                <div
-                    class="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-xl shrink-0">
-                    <i class="fa-solid fa-chart-line"></i>
-                </div>
-                <div>
-                    <p class="text-[9px] font-black uppercase tracking-widest text-emerald-700 mb-0.5">Verified Termly
-                        Revenue</p>
-                    <p class="text-xl font-black text-emerald-900 font-mono" id="totalRevenueMetrics">₦0.00</p>
-                </div>
+        <!-- 4-Card Enterprise Treasury KPI Matrix -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 shadow-sm">
+                <p class="text-[9px] font-black uppercase tracking-widest text-emerald-700">Net Verified Inflow (Term)
+                </p>
+                <p class="text-2xl font-black text-emerald-900 font-mono mt-1" id="kpiNetInflow">₦0.00</p>
+                <p class="text-[10px] text-emerald-700/80 font-bold mt-1" id="kpiGrossBreakdown">Gross: ₦0 | Refunds: ₦0
+                </p>
             </div>
-            <div class="text-right">
-                <p class="text-[9px] font-black uppercase tracking-widest text-emerald-700 mb-0.5">Pending Queue</p>
-                <p class="text-sm font-black text-emerald-900 font-mono" id="pendingVerificationCount">0 Students</p>
+            <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 shadow-sm">
+                <p class="text-[9px] font-black uppercase tracking-widest text-rose-700">Expenditures (Money Out)</p>
+                <p class="text-2xl font-black text-rose-900 font-mono mt-1" id="kpiTotalExpenditures">₦0.00</p>
+                <p class="text-[10px] text-rose-700/80 font-bold mt-1">Recorded Payment Vouchers</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm text-white">
+                <p class="text-[9px] font-black uppercase tracking-widest text-gussGold">Net Treasury Position</p>
+                <p class="text-2xl font-black text-white font-mono mt-1" id="kpiNetBalance">₦0.00</p>
+                <p class="text-[10px] text-slate-400 font-bold mt-1" id="kpiAlumniEndowment">Alumni Endowment: ₦0</p>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm cursor-pointer hover:border-amber-400 transition-colors"
+                onclick="switchTab('reconcile')">
+                <p class="text-[9px] font-black uppercase tracking-widest text-amber-800">Unreconciled / Pending</p>
+                <p class="text-2xl font-black text-amber-900 font-mono mt-1" id="kpiPendingQueue">0 Pending</p>
+                <p class="text-[10px] text-amber-700 font-bold mt-1" id="kpiFailedSubtext">0 Failed — Click to Resolve
+                </p>
             </div>
         </div>
 
@@ -231,58 +238,89 @@
                         class="fa-solid fa-plus mr-1"></i> New Template</button>
             </div>
 
-            <div id="newTemplateForm"
-                class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-6 mb-8 animate-fade-in">
-                <h4
-                    class="text-xs font-black uppercase tracking-widest text-slate-600 mb-4 border-b border-slate-200 pb-2">
-                    Generate New Billing Template</h4>
-                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                    <div class="col-span-1 lg:col-span-2">
-                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Target
-                            Section/Department</label>
-                        <select id="scheduleScope"
-                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-200">
-                            <option value="JUNIOR SECONDARY">Junior Secondary</option>
-                            <option value="SENIOR SECONDARY (SCIENCE)">Senior Secondary (Science)</option>
-                            <option value="SENIOR SECONDARY (ARTS/COMMERCIAL)">Senior Secondary (Arts/Commercial)
-                            </option>
-                            <option value="EXCHANGE SCHEME">Exchange Programme Students</option>
+            <form id="newTemplateForm" onsubmit="saveFeeSchedule(event)"
+                class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-6 mb-8 animate-fade-in space-y-4">
+                <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+                    <h4 class="text-xs font-black uppercase tracking-widest text-slate-700">Dynamic Fee Template Builder
+                    </h4>
+                    <button type="button" onclick="document.getElementById('newTemplateForm').classList.add('hidden')"
+                        class="text-slate-400 hover:text-slate-600 text-xs font-bold uppercase"><i
+                            class="fa-solid fa-xmark mr-1"></i> Close</button>
+                </div>
+
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label
+                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Student
+                            Category</label>
+                        <select id="schCategory"
+                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none">
+                            <option value="INDIGENE">Jigawa / Kano (Host States)</option>
+                            <option value="NON_INDIGENE">Non-Indigene (Other States)</option>
+                            <option value="EXCHANGE">Exchange Programme</option>
                         </select>
                     </div>
                     <div>
                         <label
-                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Tuition
-                            Fee (₦)</label>
-                        <input type="number" id="feeTuition" placeholder="0"
-                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Academic
+                            Level</label>
+                        <select id="schLevel"
+                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none">
+                            <option value="JSS">Junior Secondary (JSS)</option>
+                            <option value="SSS">Senior Secondary (SSS)</option>
+                        </select>
                     </div>
                     <div>
                         <label
-                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Boarding
-                            Maintenance (₦)</label>
-                        <input type="number" id="feeBoarding" placeholder="0"
-                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-200">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">PTA
-                            Levy (₦)</label>
-                        <input type="number" id="feePTA" placeholder="0"
-                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Department</label>
+                        <select id="schDept"
+                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none">
+                            <option value="GENERAL">General (All JSS / Standard)</option>
+                            <option value="SCIENCE">Science</option>
+                            <option value="ARTS_COMMERCIAL">Arts & Commercial</option>
+                        </select>
                     </div>
                     <div>
                         <label
-                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Medical
-                            Levy (₦)</label>
-                        <input type="number" id="feeMedical" placeholder="0"
-                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-200">
-                    </div>
-                    <div class="col-span-1 lg:col-span-2 flex items-end justify-end">
-                        <button onclick="saveFeeSchedule()"
-                            class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider px-8 py-2.5 rounded-lg shadow-md transition-all w-full lg:w-auto"><i
-                                class="fa-solid fa-cloud-arrow-up mr-1"></i> Deploy Template</button>
+                            class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Specialization</label>
+                        <select id="schSpec"
+                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none">
+                            <option value="NONE">None</option>
+                            <option value="TECHNICAL_DRAWING">Technical Drawing (E Class)</option>
+                            <option value="HOME_ECONOMICS">Home Economics</option>
+                        </select>
                     </div>
                 </div>
-            </div>
+
+                <!-- DYNAMIC LINE ITEMS BUILDER -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 mt-2">
+                    <div class="flex justify-between items-center mb-3 border-b border-slate-100 pb-2">
+                        <h5 class="text-[10px] font-black uppercase text-slate-500 tracking-widest">
+                            <i class="fa-solid fa-list-check mr-1 text-gussGreen"></i> Fee Line Items (Tuition, Sports,
+                            Medical, ID Card, etc.)
+                        </h5>
+                        <button type="button" onclick="addFeeLineItem()"
+                            class="bg-blue-50 text-blue-600 px-3 py-1.5 rounded text-[9px] font-black uppercase tracking-widest hover:bg-blue-100 transition-colors">
+                            <i class="fa-solid fa-plus mr-1"></i> Add Line Item
+                        </button>
+                    </div>
+                    <div id="dynamicFeeItemsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        <!-- JS Injects Inputs Here -->
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                        <span class="text-[10px] font-black uppercase text-slate-500 tracking-widest">Calculated Grand
+                            Total:</span>
+                        <span id="dynamicFeeTotal" class="text-lg font-black text-gussGreen font-mono">₦0.00</span>
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-2">
+                    <button type="submit"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider px-8 py-3 rounded-xl shadow-md transition-all">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> Deploy Template to Vault
+                    </button>
+                </div>
+            </form>
 
             <div class="grid md:grid-cols-2 gap-6" id="schedulesGrid"></div>
         </div>
@@ -297,11 +335,40 @@
                         <p class="text-xs text-slate-500 font-medium mt-1">Audit and verify payments initiated by
                             students on the Remita portal.</p>
                     </div>
-                    <div class="relative w-full sm:w-72">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-                        <input type="text" id="ledgerSearchInput" onkeyup="filterLedger()"
-                            placeholder="Search by RRR or ID..."
-                            class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-gussNavy">
+                    <div class="flex gap-2 w-full sm:w-auto">
+                        <select id="ledgerStatusFilter" onchange="renderAuditLedger()"
+                            class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none">
+                            <option value="ALL">All Statuses</option>
+                            <option value="VERIFIED">Verified</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="FAILED">Failed</option>
+                            <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
+                            <option value="REFUNDED">Refunded</option>
+                            <option value="VOIDED">Voided</option>
+                        </select>
+                        <div
+                            class="bg-gussNavy border border-slate-700 rounded-3xl p-6 shadow-xl mb-6 flex flex-col md:flex-row items-center gap-4 relative overflow-hidden">
+                            <div class="absolute -right-10 -top-10 opacity-10 text-9xl"><i
+                                    class="fa-solid fa-satellite-dish"></i></div>
+                            <div class="flex-1 w-full relative z-10">
+                                <h3 class="text-sm font-black text-white uppercase tracking-widest mb-1"><i
+                                        class="fa-solid fa-globe text-gussGold mr-2"></i> Global Financial Omni-Search
+                                </h3>
+                                <p class="text-[10px] text-slate-400 font-medium">Instantly locate any RRR, Adm No,
+                                    Voucher No, or Student Name across the entire database.</p>
+                            </div>
+                            <div class="w-full md:w-1/2 relative z-10">
+                                <i
+                                    class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input type="text" id="omniSearchInput" oninput="executeOmniSearch()"
+                                    placeholder="e.g. GUSSR/26/J/1001, GUSS-PAY-..."
+                                    class="w-full bg-slate-900 border border-slate-600 rounded-xl pl-10 pr-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-gussGold focus:ring-1 focus:ring-gussGold shadow-inner">
+                                <div id="omniSearchResults"
+                                    class="hidden absolute top-full left-0 right-0 mt-2 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-80 overflow-y-auto z-[100] p-2">
+                                    <!-- Search Results Inject Here -->
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -324,32 +391,422 @@
             </div>
         </div>
 
-        <div id="tabContentEnforcement" class="hidden flex-col gap-6 animate-fade-in flex-1">
-            <div class="bg-red-50 border border-red-200 rounded-3xl p-6 shadow-sm flex flex-col min-h-[500px]">
-                <div class="flex justify-between items-end border-b border-red-200 pb-4 mb-6">
-                    <div>
-                        <h2 class="text-lg font-black text-red-900 uppercase tracking-wide"><i
-                                class="fa-solid fa-triangle-exclamation mr-2 text-red-500"></i> Active Defaulters Matrix
-                        </h2>
-                        <p class="text-xs text-red-600 font-medium mt-1">Students with outstanding or unverified
-                            balances. Apply enforcement to withhold results.</p>
+        <!-- TAB 3: RECONCILIATION, DISPUTE DESK & DIRECT OFFLINE RECEIPTING -->
+        <div id="tabContentReconcile" class="hidden flex-col gap-6 animate-fade-in flex-1">
+            <div class="grid lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 space-y-6">
+                    <!-- Unreflected Payment Lookup -->
+                    <div class="bg-blue-50 border border-blue-200 rounded-3xl p-6 shadow-sm">
+                        <h3 class="text-sm font-black text-blue-900 uppercase tracking-wide mb-1">
+                            <i class="fa-solid fa-satellite-dish mr-1.5 text-blue-600"></i> Resolve Unreflected Payment
+                        </h3>
+                        <p class="text-[11px] text-blue-700 font-medium mb-4">If a parent paid online but it did not
+                            reflect on the student portal, enter the Paystack Reference to force an immediate gateway
+                            query.</p>
+                        <div class="flex gap-2">
+                            <input type="text" id="reconcileRefInput" placeholder="e.g. GUSS-PAY-XXXXXXXXXXXX"
+                                class="flex-1 bg-white border border-blue-300 rounded-xl px-3 py-2.5 text-xs font-mono font-bold uppercase focus:outline-none">
+                            <button onclick="syncByInputReference()"
+                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-sm">
+                                <i class="fa-solid fa-rotate mr-1"></i> Query Paystack
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Direct Offline Bank Teller / Cash Receipt Entry -->
+                    <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                        <h3 class="text-sm font-black text-gussNavy uppercase tracking-wide mb-1">
+                            <i class="fa-solid fa-building-columns mr-1.5 text-gussGreen"></i> Record Direct Offline
+                            Deposit
+                        </h3>
+                        <p class="text-[11px] text-slate-500 font-medium mb-4">Log verified bank teller deposits or
+                            approved installment payments directly into the relational ledger.</p>
+                        <form id="offlineReceiptForm" onsubmit="submitOfflineReceipt(event)" class="space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Student Adm
+                                        No</label>
+                                    <input type="text" id="offAdmNo" required placeholder="GUSSR/26/J/1001"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold uppercase">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Payment
+                                        Type</label>
+                                    <select id="offPaymentType"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                                        <option value="TERMLY_REGISTRATION">Termly Registration Fee</option>
+                                        <option value="ID_CARD_REPLACEMENT">ID Card Replacement</option>
+                                        <option value="ACADEMIC_TRANSCRIPT">Academic Transcript</option>
+                                        <option value="ADMINISTRATIVE_FINE">Administrative Fine</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Amount Paid
+                                        (₦)</label>
+                                    <input type="number" id="offAmount" min="100" step="0.01" required
+                                        placeholder="15500"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Bank Teller
+                                        / Slip No</label>
+                                    <input type="text" id="offTellerNo" required placeholder="TLR-8849201"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold uppercase">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Bank /
+                                        Channel</label>
+                                    <select id="offBankChannel"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                                        <option value="DIRECT_BANK_TELLER">Direct Bank Teller</option>
+                                        <option value="DIRECT_BANK_TRANSFER">Direct Bank Transfer</option>
+                                        <option value="BURSARY_POS">Bursary POS Terminal</option>
+                                        <option value="SCHOLARSHIP_SPONSOR">Government / Sponsor Grant</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Audit
+                                        Note</label>
+                                    <input type="text" id="offNote" placeholder="e.g. First Bank Ringim Branch"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs">
+                                </div>
+                            </div>
+                            <button type="submit"
+                                class="w-full bg-gussGreen hover:bg-emerald-800 text-white py-3 rounded-xl text-xs font-black uppercase tracking-widest shadow-md transition-all">
+                                <i class="fa-solid fa-stamp mr-1.5"></i> Authorize & Issue Receipt
+                            </button>
+                        </form>
                     </div>
                 </div>
 
-                <div class="overflow-x-auto flex-1 bg-white rounded-xl shadow-inner border border-red-100">
+                <!-- Pending & Failed Queue -->
+                <div class="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col">
+                    <div class="border-b border-slate-200 pb-4 mb-4">
+                        <h3 class="text-base font-black text-amber-800 uppercase tracking-wide">
+                            <i class="fa-solid fa-hourglass-half mr-1.5 text-amber-500"></i> Pending & Failed
+                            Transactions Queue
+                        </h3>
+                        <p class="text-xs text-slate-500 font-medium mt-0.5">Re-verify against Paystack, manually clear
+                            with a verified teller, or void abandoned checkouts.</p>
+                    </div>
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead
+                                class="bg-amber-50 text-[10px] uppercase tracking-widest text-amber-900 font-black border-b border-amber-200">
+                                <tr>
+                                    <th class="py-3 px-3">Student</th>
+                                    <th class="py-3 px-3">Reference</th>
+                                    <th class="py-3 px-3">Amount</th>
+                                    <th class="py-3 px-3 text-center">Status</th>
+                                    <th class="py-3 px-3 text-right">Resolution</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reconcileQueueBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: EXPENDITURES & PAYMENT VOUCHERS (MONEY OUT) -->
+        <div id="tabContentExpenditures" class="hidden flex-col gap-6 animate-fade-in flex-1">
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col gap-6">
+                <div
+                    class="flex flex-col sm:flex-row justify-between items-start sm:items-end border-b border-slate-200 pb-4 gap-3">
+                    <div>
+                        <h2 class="text-lg font-black text-rose-900 uppercase tracking-wide">
+                            <i class="fa-solid fa-money-bill-transfer mr-2 text-rose-600"></i> Institutional
+                            Expenditures (Money Out)
+                        </h2>
+                        <p class="text-xs text-slate-500 font-medium mt-1">Immutable payment voucher ledger. Entries
+                            cannot be deleted—erroneous vouchers must be formally voided with an audit reason.</p>
+                    </div>
+                    <button onclick="document.getElementById('newExpenditureForm').classList.toggle('hidden')"
+                        class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-sm">
+                        <i class="fa-solid fa-plus mr-1"></i> Issue Payment Voucher
+                    </button>
+                </div>
+
+                <form id="newExpenditureForm" onsubmit="submitExpenditure(event)"
+                    class="hidden bg-rose-50/50 border border-rose-200 rounded-2xl p-6 space-y-4">
+                    <div class="grid md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Expenditure
+                                Category</label>
+                            <select id="expCategory" required
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                                <option value="STUDENT FEEDING & BOARDING">Student Feeding & Boarding</option>
+                                <option value="UTILITIES & POWER">Utilities, Diesel & Power</option>
+                                <option value="MAINTENANCE & REPAIRS">Campus Maintenance & Repairs</option>
+                                <option value="ACADEMIC & LAB SUPPLIES">Laboratory & Academic Supplies</option>
+                                <option value="STAFF ALLOWANCES">Staff Allowances & Logistics</option>
+                                <option value="MISCELLANEOUS">Miscellaneous Approved Expense</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Beneficiary /
+                                Vendor</label>
+                            <input type="text" id="expBeneficiary" required placeholder="e.g. Ringim Power Supplies Ltd"
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Amount Disbursed
+                                (₦)</label>
+                            <input type="number" id="expAmount" min="1" step="0.01" required placeholder="0.00"
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Disbursement
+                                Method</label>
+                            <select id="expMethod" required onchange="toggleExpBankDetails(this.value)"
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                                <option value="BANK_TRANSFER">Bank Transfer</option>
+                                <option value="CHEQUE">Institutional Cheque</option>
+                                <option value="PETTY_CASH">Petty Cash Voucher</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Director Approval
+                                Ref</label>
+                            <input type="text" id="expApprovalRef" placeholder="e.g. DIR/MEMO/2026/041"
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Date
+                                Incurred</label>
+                            <input type="date" id="expDate" required
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold">
+                        </div>
+
+                        <!-- NIBSS LIVE BANK RESOLUTION BLOCK -->
+                        <div id="expBankDetailsBlock"
+                            class="md:col-span-3 grid md:grid-cols-2 gap-4 p-4 bg-white border border-slate-200 rounded-xl shadow-inner">
+                            <div>
+                                <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Destination
+                                    Bank</label>
+                                <select id="expBankCode"
+                                    class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">10-Digit NUBAN
+                                    Account</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="expAcctNo" maxlength="10" placeholder="0123456789"
+                                        class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono font-bold">
+                                    <button type="button"
+                                        onclick="resolveBankAccount('expAcctNo', 'expBankCode', 'expResolvedName')"
+                                        class="bg-slate-800 hover:bg-black text-white px-4 rounded-lg text-[10px] font-black uppercase transition-colors"><i
+                                            class="fa-solid fa-magnifying-glass"></i></button>
+                                </div>
+                                <span id="expResolvedName"
+                                    class="text-[10px] font-black uppercase tracking-widest text-emerald-600 mt-2 block"></span>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-3">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Detailed Purpose /
+                                Justification</label>
+                            <textarea id="expDescription" rows="2" required
+                                placeholder="Describe goods/services procured..."
+                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit"
+                            class="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest shadow-md">
+                            <i class="fa-solid fa-lock mr-1.5"></i> Authorize & Record Voucher
+                        </button>
+                    </div>
+                </form>
+
+                <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse whitespace-nowrap">
                         <thead
-                            class="bg-red-100/50 text-[10px] uppercase tracking-widest text-red-800 font-black border-b border-red-200">
+                            class="bg-slate-100 text-[10px] uppercase tracking-widest text-slate-600 font-black border-b border-slate-200">
                             <tr>
-                                <th class="py-3 px-4">Student Identity</th>
-                                <th class="py-3 px-4">Assigned Class</th>
-                                <th class="py-3 px-4 text-red-600">Arrears Due</th>
-                                <th class="py-3 px-4 text-center">Registry Status</th>
-                                <th class="py-3 px-4 text-right">Administrative Action</th>
+                                <th class="py-3 px-4">Voucher No</th>
+                                <th class="py-3 px-4">Date</th>
+                                <th class="py-3 px-4">Category & Beneficiary</th>
+                                <th class="py-3 px-4">Amount</th>
+                                <th class="py-3 px-4 text-center">Status</th>
+                                <th class="py-3 px-4 text-right">Audit Action</th>
                             </tr>
                         </thead>
-                        <tbody id="defaultersBody" class="divide-y divide-red-50 text-sm"></tbody>
+                        <tbody id="expendituresBody" class="divide-y divide-slate-100 text-xs"></tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: REFUNDS DESK -->
+        <div id="tabContentRefunds" class="hidden flex-col gap-6 animate-fade-in flex-1">
+            <div class="grid lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-4 bg-purple-50 border border-purple-200 rounded-3xl p-6 shadow-sm h-fit">
+                    <h3 class="text-sm font-black text-purple-900 uppercase tracking-wide mb-1">
+                        <i class="fa-solid fa-rotate-left mr-1.5 text-purple-600"></i> Process Deposit Refund
+                    </h3>
+                    <p class="text-[11px] text-purple-700 font-medium mb-4">Handle duplicate payments, overpayments, or
+                        approved student withdrawal refunds safely under row-level locking.</p>
+                    <form id="refundForm" onsubmit="submitRefund(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">Verified
+                                Transaction Ref</label>
+                            <input type="text" id="refTxReference" required placeholder="GUSS-PAY-... or GUSS-OFF-..."
+                                class="w-full bg-white border border-purple-300 rounded-lg px-3 py-2 text-xs font-mono font-bold uppercase">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">Refund Amount
+                                    (₦)</label>
+                                <input type="number" id="refAmount" min="1" step="0.01" placeholder="Blank = Full"
+                                    class="w-full bg-white border border-purple-300 rounded-lg px-3 py-2 text-xs font-mono font-bold">
+                            </div>
+                            <div>
+                                <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">Refund
+                                    Method</label>
+                                <select id="refMethod" required onchange="toggleRefBankDetails(this.value)"
+                                    class="w-full bg-white border border-purple-300 rounded-lg px-3 py-2 text-xs font-bold">
+                                    <option value="PAYSTACK_API">Paystack Automatic API</option>
+                                    <option value="BANK_TRANSFER">Manual Bank Transfer</option>
+                                    <option value="CASH_VOUCHER">Bursary Cash Voucher</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- NIBSS LIVE BANK RESOLUTION BLOCK (Hidden by default) -->
+                        <div id="refBankDetailsBlock"
+                            class="hidden grid-cols-2 gap-3 p-3 bg-white border border-purple-200 rounded-xl shadow-inner">
+                            <div>
+                                <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">Destination
+                                    Bank</label>
+                                <select id="refBankCode"
+                                    class="w-full bg-slate-50 border border-purple-300 rounded-lg px-3 py-2 text-xs font-bold"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">10-Digit
+                                    NUBAN</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="refAcctNo" maxlength="10" placeholder="0123456789"
+                                        class="w-full bg-slate-50 border border-purple-300 rounded-lg px-3 py-2 text-xs font-mono font-bold">
+                                    <button type="button"
+                                        onclick="resolveBankAccount('refAcctNo', 'refBankCode', 'refResolvedName')"
+                                        class="bg-purple-700 hover:bg-purple-800 text-white px-3 rounded-lg text-[10px] font-black uppercase transition-colors"><i
+                                            class="fa-solid fa-magnifying-glass"></i></button>
+                                </div>
+                                <span id="refResolvedName"
+                                    class="text-[9px] font-black uppercase tracking-widest text-emerald-600 mt-2 block"></span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[9px] font-black text-purple-800 uppercase mb-1">Mandatory Audit
+                                Reason</label>
+                            <textarea id="refReason" rows="2" required
+                                placeholder="e.g. Duplicate payment confirmed on bank statement"
+                                class="w-full bg-white border border-purple-300 rounded-lg px-3 py-2 text-xs"></textarea>
+                        </div>
+                        <button type="submit"
+                            class="w-full bg-purple-700 hover:bg-purple-800 text-white py-3 rounded-xl text-xs font-black uppercase tracking-widest shadow-md">
+                            <i class="fa-solid fa-shield-halved mr-1.5"></i> Authorize Refund
+                        </button>
+                    </form>
+                </div>
+
+                <div class="lg:col-span-8 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col">
+                    <div class="border-b border-slate-200 pb-4 mb-4">
+                        <h3 class="text-base font-black text-gussNavy uppercase tracking-wide">Processed Refunds Audit
+                            Ledger</h3>
+                        <p class="text-xs text-slate-500 font-medium mt-0.5">Permanent chronological record of all
+                            refunded institutional deposits.</p>
+                    </div>
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead
+                                class="bg-slate-100 text-[10px] uppercase tracking-widest text-slate-600 font-black border-b border-slate-200">
+                                <tr>
+                                    <th class="py-3 px-3">Student & Ref</th>
+                                    <th class="py-3 px-3">Amount</th>
+                                    <th class="py-3 px-3">Method & Account</th>
+                                    <th class="py-3 px-3">Reason</th>
+                                    <th class="py-3 px-3 text-right">Authorized By</th>
+                                </tr>
+                            </thead>
+                            <tbody id="refundsBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 7: ALUMNI ENDOWMENT & DONATION MANAGEMENT -->
+        <div id="tabContentAlumni" class="hidden flex-col gap-6 animate-fade-in flex-1 w-full">
+            <div class="grid lg:grid-cols-12 gap-6">
+                <!-- Left Column: Manage Donation Categories -->
+                <div class="lg:col-span-4 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm h-fit space-y-4">
+                    <h3 class="text-sm font-black text-blue-900 uppercase tracking-wide">
+                        <i class="fa-solid fa-tags mr-1.5 text-blue-600"></i> Endowment Categories
+                    </h3>
+                    <p class="text-[11px] text-slate-500 font-medium">Add or remove public donation purposes (e.g.
+                        Library Upgrades, Scholarships) shown on the Alumni portal.</p>
+                    <form onsubmit="submitDonationCategory(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Category
+                                Name</label>
+                            <input type="text" id="catName" required placeholder="e.g. ICT Center Revamp"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold uppercase">
+                        </div>
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-500 uppercase mb-1">Description</label>
+                            <textarea id="catDesc" rows="2" placeholder="Brief project scope..."
+                                class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+                        </div>
+                        <button type="submit"
+                            class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-sm">
+                            <i class="fa-solid fa-plus mr-1"></i> Add Category
+                        </button>
+                    </form>
+                    <div id="adminDonationCategoriesList"
+                        class="space-y-2 pt-3 border-t border-slate-100 max-h-48 overflow-y-auto">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Right Column: Alumni Endowment Transaction Ledger -->
+                <div
+                    class="lg:col-span-8 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col min-h-[500px]">
+                    <div class="border-b border-slate-200 pb-4 mb-4 flex justify-between items-end">
+                        <div>
+                            <h3 class="text-base font-black text-blue-900 uppercase tracking-wide">
+                                <i class="fa-solid fa-graduation-cap mr-1.5 text-blue-600"></i> Alumni Endowment Ledger
+                            </h3>
+                            <p class="text-xs text-slate-500 font-medium mt-0.5">Centralized monitoring of all incoming
+                                donations and project funding from RINOBA.</p>
+                        </div>
+                        <div class="bg-blue-50 border border-blue-200 px-4 py-2 rounded-2xl text-right shadow-inner">
+                            <p class="text-[9px] font-black uppercase tracking-widest text-blue-700">Total Cleared
+                                Endowment</p>
+                            <p class="text-xl font-black text-blue-900 font-mono" id="alumniTotalCleared">₦0.00</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead
+                                class="bg-blue-50 text-[10px] uppercase tracking-widest text-blue-900 font-black border-b border-blue-200">
+                                <tr>
+                                    <th class="py-3 px-3">Transaction Ref</th>
+                                    <th class="py-3 px-3">Donor Identity</th>
+                                    <th class="py-3 px-3">Endowment Purpose</th>
+                                    <th class="py-3 px-3">Amount</th>
+                                    <th class="py-3 px-3 text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alumniEndowmentBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

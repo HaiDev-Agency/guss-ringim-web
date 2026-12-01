@@ -554,7 +554,12 @@ export const LayoutEngine = {
                 tbody.innerHTML = `<tr><td colspan="2" class="p-6 text-center text-red-500 font-bold text-xs"><i class="fa-solid fa-circle-xmark mr-1"></i> No admitted records found matching "${cleanText(query)}".</td></tr>`;
                 return;
             }
-            tbody.innerHTML = results.map(s => `
+            tbody.innerHTML = results.map(s => {
+                const isScreened = s.physicalClearanceStatus === 'CLEARED';
+                const screenPill = isScreened
+                    ? `<span class="block mt-1 text-[8px] font-black uppercase tracking-widest text-emerald-700"><i class="fa-solid fa-user-check mr-1"></i> Physically Screened &amp; Cleared</span>`
+                    : `<span class="block mt-1 text-[8px] font-black uppercase tracking-widest text-amber-600"><i class="fa-solid fa-clock mr-1"></i> Provisional — Awaiting Physical Screening</span>`;
+                return `
                 <tr class="hover:bg-slate-50 transition-colors">
                     <td class="py-4 px-6">
                         <p class="font-black text-gussNavy uppercase text-xs">${cleanText(s.name)}</p>
@@ -562,8 +567,10 @@ export const LayoutEngine = {
                     </td>
                     <td class="py-4 px-6 text-center">
                         <span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-200 shadow-sm"><i class="fa-solid fa-check-circle mr-1"></i> Admitted</span>
+                        ${screenPill}
                     </td>
-                </tr>`).join('');
+                </tr>`;
+            }).join('');
         } catch (err) {
             tbody.innerHTML = `<tr><td colspan="2" class="p-6 text-center text-red-500 text-xs font-bold">${cleanText(err.message)}</td></tr>`;
         }
@@ -587,14 +594,23 @@ export const LayoutEngine = {
             const isRevoked = String(res.status || '').includes('REVOKED') || String(res.status || '').includes('REJECTED') || String(res.status || '').includes('EXPELLED');
             const badgeCls = isRevoked ? 'bg-red-100 text-red-700 border-red-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200';
 
+            let screeningBadge = '';
+            if (res.physicalClearanceStatus) {
+                const cleared = res.physicalClearanceStatus === 'CLEARED';
+                screeningBadge = cleared
+                    ? `<div class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[10px] font-black text-emerald-800 uppercase tracking-wider"><i class="fa-solid fa-user-check mr-1"></i> Physical Screening: CLEARED &amp; VERIFIED</div>`
+                    : `<div class="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-800 uppercase tracking-wider"><i class="fa-solid fa-clipboard-question mr-1"></i> Physical Screening: PENDING ORIGINAL CREDENTIALS</div>`;
+            }
+
             box.innerHTML = `
                 <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6 flex items-center gap-5">
                     <img src="${cleanText(avatar)}" alt="Holder" class="w-20 h-20 rounded-2xl object-cover border-2 border-gussGold bg-white shrink-0">
-                    <div class="space-y-1.5 min-w-0">
+                    <div class="space-y-1.5 min-w-0 flex-1">
                         <span class="text-[9px] font-black uppercase tracking-widest text-slate-400">${cleanText(res.docType)}</span>
                         <h4 class="text-base font-black text-gussNavy uppercase truncate">${cleanText(res.name)}</h4>
                         <p class="text-xs font-mono text-slate-600">${cleanText(res.identity)} • ${cleanText(res.role)}</p>
                         <span class="inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${badgeCls}">${cleanText(res.status)}</span>
+                        ${screeningBadge}
                     </div>
                 </div>`;
         } catch (err) {

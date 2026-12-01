@@ -31,9 +31,10 @@ async function secureBlobFetch(endpoint, payload = null, method = 'POST') {
 }
 
 window.resolveMediaUrl = function (url) {
-    if (!url) return '';
+    if (!url) return 'https://ui-avatars.com/api/?name=User&background=0F172A&color=fff';
     if (url.startsWith('http') || url.startsWith('data:')) return url;
     let cleanUrl = url.replace(/^\/+/, '');
+    // If the path doesn't already start with uploads/, prepend it
     if (!cleanUrl.startsWith('uploads/')) cleanUrl = 'uploads/' + cleanUrl;
     return `${ENV.API_BASE_URL}/${cleanUrl}`;
 };
@@ -1270,7 +1271,7 @@ window.toggleClassReasonField = function () {
     }
 };
 
-window.applyScopeDeadlineAction = function (action) {
+window.applyScopeDeadlineAction = async function (action) {
     if (SessionManager.isHistoricalArchiveMode()) {
         return Swal.fire('Archive Lockout', 'Modifying deadlines is prohibited in historical view.', 'error');
     }
@@ -1279,13 +1280,22 @@ window.applyScopeDeadlineAction = function (action) {
     const reasonVal = document.getElementById('modalExtensionReason').value.trim();
     if (!dateVal || !reasonVal) return Swal.fire('Validation Error', "To alter a scope deadline, both Date and Reason are mandatory.", 'error');
 
-    openSecurityModal(`Scope Override (${action})`, `You are adjusting the deadline for ${activeConfigTarget}.`, action === 'EXTEND' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700', "CONFIRM", '<i class="fa-solid fa-calendar-days"></i>', false, () => {
-        let config = parseVault(`guss_config_${activeConfigTarget.replace(/\s/g, '')}`);
-        if (!config) config = {};
-        config.customDeadline = dateVal;
-        config.extensionReason = `[SCOPE ${action}] ${reasonVal}`;
-        window.saveClassConfiguration(false, config);
+    const authRes = await Swal.fire({
+        title: `Scope Override (${action})`,
+        html: `Adjusting the deadline for <b>${DOMPurify.sanitize(activeConfigTarget)}</b>.<br><br>Enter Chief Examiner Password:`,
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: action === 'EXTEND' ? '#059669' : '#dc2626',
+        confirmButtonText: 'Authorize Override'
     });
+    if (!authRes.isConfirmed || !authRes.value) return;
+
+    let config = parseVault(`guss_config_${activeConfigTarget.replace(/\s/g, '')}`) || {};
+    config.customDeadline = dateVal;
+    config.extensionReason = `[SCOPE ${action}] ${reasonVal}`;
+    await window.saveClassConfiguration(false, config);
 };
 
 window.saveClassConfiguration = async function (showAlert = true, overrideConfig = null) {
@@ -1368,100 +1378,111 @@ window.executeOmniSearch = function () {
     }
 };
 
-window.applyStudentPenalty = function () {
+window.applyStudentPenalty = async function () {
     if (SessionManager.isHistoricalArchiveMode()) {
         return Swal.fire('Archive Lockout', 'Applying student restrictions is prohibited in historical view.', 'error');
     }
 
     const admNo = document.getElementById('penaltyTargetId').value;
-    const className = document.getElementById('penaltyTargetClass').value;
     const reason = document.getElementById('penaltyReason').value;
+    if (!reason.trim()) return Swal.fire('Validation Error', 'You must provide a reason for withholding the result.', 'error');
 
-    openSecurityModal("Enforce Student Restriction", `You are about to withhold results for ${admNo}.`, "bg-red-600 hover:bg-red-700", "ENFORCE", '<i class="fa-solid fa-user-lock"></i>', false, async () => {
-        const configKey = `guss_config_${className.replace(/\s/g, '')}`;
-        let config = parseVault(configKey);
-        if (!config) config = {};
-        if (!config.withheldStudents) config.withheldStudents = [];
+    const authRes = await Swal.fire({
+        title: 'Enforce Student Restriction',
+        html: `Withhold terminal results for <b>${DOMPurify.sanitize(admNo)}</b>.<br><br>Enter Chief Examiner Password:`,
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        confirmButtonText: 'Enforce Hold'
+    });
+    if (!authRes.isConfirmed || !authRes.value) return;
 
-        const idx = config.withheldStudents.findIndex(s => s.id === admNo);
-        if (idx !== -1) config.withheldStudents[idx].reason = reason; else config.withheldStudents.push({ id: admNo, reason: reason });
-
-        await window.saveConfigToCloud({ [configKey]: JSON.stringify(config) });
+    try {
+        await ApiGateway.post('/director/oversight/enforce', {
+            admNo: admNo,
+            reason: reason.trim(),
+            adminPassword: authRes.value
+        });
 
         document.getElementById('activePenaltyForm').classList.add('hidden');
         document.getElementById('omniSearchInput').value = '';
-        window.executeOmniSearch();
-        window.renderRestrictionsRegistry();
+        await window.renderRestrictionsRegistry();
         renderChiefAuditMatrix();
-    });
+        Swal.fire('Enforced', 'Student result has been officially withheld in PostgreSQL.', 'success');
+    } catch (error) {
+        Swal.fire('Error', error.message || 'Failed to enforce penalty.', 'error');
+    }
 };
 
-window.renderRestrictionsRegistry = function () {
+window.renderRestrictionsRegistry = async function () {
     const registryBody = document.getElementById('registryTableBody');
     if (!registryBody) return;
 
-    let hasRestrictions = false;
-    let htmlBuffer = '';
-    const dynamicHierarchy = buildDynamicSchoolHierarchy();
-    const isHistorical = SessionManager.isHistoricalArchiveMode();
+    registryBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Syncing Oversight Registry...</td></tr>`;
 
-    dynamicHierarchy.forEach(section => {
-        const secConfig = parseVault(`guss_config_${section.sectionId}`);
-        if (secConfig && secConfig.withholdClass) {
-            hasRestrictions = true;
+    try {
+        const oversight = await ApiGateway.get('/director/oversight');
+        const classRestrictions = (oversight?.classRestrictions || []).filter(c => c.isWithheld);
+        const studentRestrictions = oversight?.studentRestrictions || [];
+        const isHistorical = SessionManager.isHistoricalArchiveMode();
+
+        let htmlBuffer = '';
+
+        classRestrictions.forEach(c => {
             const liftBtn = isHistorical
                 ? `<span class="text-slate-400 text-[9px] font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
-                : `<button onclick="window.liftRestriction('SECTION', null, '${DOMPurify.sanitize(section.sectionId)}')" class="text-[9px] font-black uppercase text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded border border-emerald-200 transition-colors" data-archived-hidden="true">Lift Penalty</button>`;
-
-            htmlBuffer += `<tr><td class="py-3 px-3"><div class="font-black text-red-600 uppercase">${DOMPurify.sanitize(section.sectionName)}</div></td><td class="py-3 px-3 font-bold text-slate-700">ENTIRE SECTION</td><td class="py-3 px-3 text-[10px] text-red-500 font-medium">${DOMPurify.sanitize(secConfig.classReason || "Administrative Hold")}</td><td class="py-3 px-3 text-right">${liftBtn}</td></tr>`;
-        }
-
-        section.classes.forEach(className => {
-            const config = parseVault(`guss_config_${className.replace(/\s/g, '')}`);
-            if (config && config.withholdClass) {
-                hasRestrictions = true;
-                const liftBtn = isHistorical
-                    ? `<span class="text-slate-400 text-[9px] font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
-                    : `<button onclick="window.liftRestriction('CLASS', null, '${DOMPurify.sanitize(className)}')" class="text-[9px] font-black uppercase text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded border border-emerald-200 transition-colors" data-archived-hidden="true">Lift Penalty</button>`;
-
-                htmlBuffer += `<tr><td class="py-3 px-3"><div class="font-black text-red-600 uppercase">ENTIRE CLASS</div></td><td class="py-3 px-3 font-bold text-slate-700">${DOMPurify.sanitize(className)}</td><td class="py-3 px-3 text-[10px] text-red-500 font-medium">${DOMPurify.sanitize(config.classReason || "Administrative Hold")}</td><td class="py-3 px-3 text-right">${liftBtn}</td></tr>`;
-            }
-            if (config && config.withheldStudents && config.withheldStudents.length > 0) {
-                hasRestrictions = true;
-                config.withheldStudents.forEach(restrictedStudent => {
-                    const sName = getDynamicRoster(className).find(s => s.admNo === restrictedStudent.id)?.name || "Unknown";
-                    const liftBtn = isHistorical
-                        ? `<span class="text-slate-400 text-[9px] font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
-                        : `<button onclick="window.liftRestriction('STUDENT', '${DOMPurify.sanitize(restrictedStudent.id)}', '${DOMPurify.sanitize(className)}')" class="text-[9px] font-black uppercase text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded border border-emerald-200 transition-colors" data-archived-hidden="true">Lift Penalty</button>`;
-
-                    htmlBuffer += `<tr><td class="py-3 px-3"><div class="font-black text-slate-800 uppercase">${DOMPurify.sanitize(sName)}</div><div class="font-mono text-[9px] text-slate-500">${DOMPurify.sanitize(restrictedStudent.id)}</div></td><td class="py-3 px-3 font-bold text-slate-700">${DOMPurify.sanitize(className)}</td><td class="py-3 px-3 text-[10px] text-red-500 font-medium">${DOMPurify.sanitize(restrictedStudent.reason || "Hold")}</td><td class="py-3 px-3 text-right">${liftBtn}</td></tr>`;
-                });
-            }
+                : `<button onclick="window.liftRestriction('CLASS', null, '${DOMPurify.sanitize(c.className)}')" class="text-[9px] font-black uppercase text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded border border-emerald-200 transition-colors">Lift Penalty</button>`;
+            htmlBuffer += `<tr><td class="py-3 px-3"><div class="font-black text-red-600 uppercase">ENTIRE CLASS</div></td><td class="py-3 px-3 font-bold text-slate-700">${DOMPurify.sanitize(c.className)}</td><td class="py-3 px-3 text-[10px] text-red-500 font-medium">${DOMPurify.sanitize(c.withholdReason || "Administrative Hold")}</td><td class="py-3 px-3 text-right">${liftBtn}</td></tr>`;
         });
-    });
 
-    if (!hasRestrictions) registryBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-shield-check text-2xl mb-2 opacity-30 block"></i> Registry is clean. No active penalties.</td></tr>`;
-    else registryBody.innerHTML = htmlBuffer;
+        studentRestrictions.forEach(s => {
+            const liftBtn = isHistorical
+                ? `<span class="text-slate-400 text-[9px] font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
+                : `<button onclick="window.liftRestriction('STUDENT', '${DOMPurify.sanitize(s.studentId)}', '${DOMPurify.sanitize(s.className || '')}')" class="text-[9px] font-black uppercase text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded border border-emerald-200 transition-colors">Lift Penalty</button>`;
+            htmlBuffer += `<tr><td class="py-3 px-3"><div class="font-black text-slate-800 uppercase">${DOMPurify.sanitize(s.studentName)}</div><div class="font-mono text-[9px] text-slate-500">${DOMPurify.sanitize(s.studentId)}</div></td><td class="py-3 px-3 font-bold text-slate-700">${DOMPurify.sanitize(s.className || 'Student Hold')}</td><td class="py-3 px-3 text-[10px] text-red-500 font-medium">${DOMPurify.sanitize(s.reason || "Hold")}</td><td class="py-3 px-3 text-right">${liftBtn}</td></tr>`;
+        });
 
-    window.applyArchiveReadonlyState();
+        if (!htmlBuffer) {
+            registryBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-shield-check text-2xl mb-2 opacity-30 block"></i> Registry is clean. No active penalties.</td></tr>`;
+        } else {
+            registryBody.innerHTML = htmlBuffer;
+        }
+    } catch (e) {
+        registryBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-red-500 font-bold text-xs">Failed to load restrictions registry.</td></tr>`;
+    }
 };
 
-window.liftRestriction = function (type, targetId, scopeKey) {
+window.liftRestriction = async function (type, targetId, scopeKey) {
     if (SessionManager.isHistoricalArchiveMode()) {
         return Swal.fire('Archive Lockout', 'Lifting penalties is prohibited in historical view.', 'error');
     }
 
-    openSecurityModal("Lift Restriction", `Are you sure you want to lift this restriction?`, "bg-emerald-600 hover:bg-emerald-700", "LIFT PENALTY", '<i class="fa-solid fa-unlock"></i>', false, async () => {
-        const configKey = `guss_config_${scopeKey.replace(/\s/g, '')}`;
-        let config = parseVault(configKey);
-        if (!config) config = {};
-        if (type === 'SECTION' || type === 'CLASS') { config.withholdClass = false; config.classReason = ""; }
-        else if (type === 'STUDENT') config.withheldStudents = config.withheldStudents.filter(s => s.id !== targetId);
-
-        await window.saveConfigToCloud({ [configKey]: JSON.stringify(config) });
-        window.renderRestrictionsRegistry();
-        renderChiefAuditMatrix();
+    const authRes = await Swal.fire({
+        title: 'Lift Restriction',
+        html: `Restore result access for <b>${DOMPurify.sanitize(type === 'STUDENT' ? targetId : scopeKey)}</b>?<br><br>Enter Chief Examiner Password:`,
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        confirmButtonText: 'Lift Penalty'
     });
+    if (!authRes.isConfirmed || !authRes.value) return;
+
+    try {
+        await ApiGateway.post('/director/oversight/lift', {
+            type: type,
+            targetId: type === 'STUDENT' ? targetId : scopeKey,
+            adminPassword: authRes.value
+        });
+        await window.renderRestrictionsRegistry();
+        renderChiefAuditMatrix();
+        Swal.fire('Lifted', 'Restriction has been removed in PostgreSQL.', 'success');
+    } catch (error) {
+        Swal.fire('Error', error.message || 'Failed to lift restriction.', 'error');
+    }
 };
 
 // ================= PROFILE & SIGNATURE MANAGEMENT =================

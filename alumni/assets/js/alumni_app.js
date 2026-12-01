@@ -1,13 +1,52 @@
 // =========================================================================
 // RINOBA PUBLIC PORTAL ENGINE (alumni/assets/js/alumni_app.js)
 // =========================================================================
-
 const ALUMNI_ENV = {
     isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
     get API_BASE_URL() {
-        return this.isDev ? 'http://127.0.0.1:8080' : 'https://throbbing-dribble-twelve.ngrok-free.dev';
+        return this.isDev ? 'http://127.0.0.1:8080' : 'https://152.70.5.104.sslip.io';
     }
 };
+
+// =========================================================================
+// CROSS-TAB RINOBA SESSION HYDRATOR (Syncs localStorage <-> sessionStorage)
+// =========================================================================
+function getActiveAlumniSession() {
+    const token = localStorage.getItem('rinoba_access_token') || localStorage.getItem('guss_access_token');
+    const profileRaw = localStorage.getItem('rinoba_session_profile') || localStorage.getItem('rinoba_session');
+
+    if (!token || !profileRaw) {
+        sessionStorage.removeItem('guss_access_token');
+        sessionStorage.removeItem('rinoba_session');
+        return null;
+    }
+
+    try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        if (payload.exp && Date.now() >= payload.exp * 1000) {
+            localStorage.removeItem('rinoba_access_token');
+            localStorage.removeItem('rinoba_session_profile');
+            localStorage.removeItem('guss_access_token');
+            localStorage.removeItem('rinoba_session');
+            sessionStorage.clear();
+            return null;
+        }
+        sessionStorage.setItem('guss_access_token', token);
+        sessionStorage.setItem('rinoba_session', profileRaw);
+        sessionStorage.setItem('guss_user_role', 'ROLE_ALUMNUS');
+        const user = JSON.parse(profileRaw);
+        return { token, user, isVerified: user.verificationStatus === 'VERIFIED' };
+    } catch (_) {
+        return null;
+    }
+}
+
+window.addEventListener('storage', (e) => {
+    if (e.key === 'guss_logout_pulse' || e.key === 'rinoba_access_token' || e.key === 'guss_access_token') {
+        sessionStorage.clear();
+        window.location.reload();
+    }
+});
 
 function cleanText(value) {
     const str = value === null || value === undefined ? '' : String(value);
@@ -194,6 +233,14 @@ function mountRinobaLayout() {
 
     document.getElementById('rinobaMobileToggle')?.addEventListener('click', () => {
         document.getElementById('rinobaMobileDrawer')?.classList.toggle('hidden');
+        const activeSession = getActiveAlumniSession();
+        if (activeSession && activeSession.user) {
+            const loginLinks = document.querySelectorAll('a[href="../portals/alumni_login.html"]');
+            loginLinks.forEach(a => {
+                a.href = '../portals/alumni_dashboard.html';
+                a.innerHTML = `<i class="fa-solid fa-gauge-high mr-1"></i> My Dashboard`;
+            });
+        }
     });
 }
 
@@ -255,20 +302,64 @@ async function loadPublicDirectory(search = '', page = 0) {
 
     directoryPage = page;
     grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 text-xs font-bold"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Querying Global Directory...</div>`;
-    try {
-        const params = new URLSearchParams({ page: String(page), size: '24' });
-        if (search) params.set('search', search);
 
-        const data = await fetchPublic(`/alumni/directory?${params.toString()}`);
+    try {
+        const session = getActiveAlumniSession();
+        const isVerifiedAlumnus = Boolean(session && session.isVerified);
+
+        let data;
+        if (isVerifiedAlumnus) {
+            const res = await fetch(`${ALUMNI_ENV.API_BASE_URL}/api/alumni/directory`, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'Authorization': `Bearer ${session.token}`,
+                    'ngrok-skip-browser-warning': 'true'
+                }
+            });
+            if (!res.ok) throw new Error("Failed to fetch authenticated directory.");
+            const fullList = await res.json();
+
+            const q = search.toLowerCase();
+            const filtered = fullList.filter(a =>
+                !q ||
+                (a.name && a.name.toLowerCase().includes(q)) ||
+                ((a.classSet || a.set) && String(a.classSet || a.set).toLowerCase().includes(q)) ||
+                (a.profession && a.profession.toLowerCase().includes(q)) ||
+                (a.state && a.state.toLowerCase().includes(q))
+            );
+
+            const pageSize = 24;
+            const totalElements = filtered.length;
+            const totalPages = Math.ceil(totalElements / pageSize);
+            const pagedContent = filtered.slice(page * pageSize, (page + 1) * pageSize);
+
+            data = { content: pagedContent, totalPages, totalElements, currentPage: page };
+        } else {
+            const params = new URLSearchParams({ page: String(page), size: '24' });
+            if (search) params.set('search', search);
+            data = await fetchPublic(`/alumni/directory?${params.toString()}`);
+        }
+
         directoryCache = Array.isArray(data) ? data : (data?.content || []);
-        renderDirectoryCards(directoryCache);
+        renderDirectoryCards(directoryCache, isVerifiedAlumnus);
         renderDirectoryPagination(grid, data, search);
+
+        // If user just returned from "Login to Connect", automatically open that classmate's modal!
+        const pendingConnectId = localStorage.getItem('rinoba_pending_connect_id');
+        if (isVerifiedAlumnus && pendingConnectId) {
+            localStorage.removeItem('rinoba_pending_connect_id');
+            const targetMember = directoryCache.find(m => m.id === pendingConnectId);
+            if (targetMember) {
+                openDirectoryProfileModal(targetMember, true);
+            }
+        }
     } catch (err) {
         grid.innerHTML = `<div class="col-span-full py-12 text-center text-red-500 text-xs font-bold">${cleanText(err.message)}</div>`;
     }
 }
 
-function renderDirectoryCards(list) {
+function renderDirectoryCards(list, isVerifiedAlumnus) {
     const grid = document.getElementById('fullDirectoryGrid');
     if (!grid) return;
 
@@ -279,44 +370,135 @@ function renderDirectoryCards(list) {
 
     grid.innerHTML = list.map((a, idx) => {
         const img = resolveMediaUrl(a.photoUrl, `https://ui-avatars.com/api/?name=${encodeURIComponent(a.name || 'A')}&background=1E3A8A&color=fff`);
+
+        let actionBtn = `<button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-slate-900 hover:bg-rinobaBlue text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors">View Profile</button>`;
+
+        if (isVerifiedAlumnus) {
+            if (a.connectionStatus === 'SELF') {
+                actionBtn = `<button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-slate-100 text-slate-600 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest border border-slate-200"><i class="fa-solid fa-user-check mr-1"></i> Your Profile</button>`;
+            } else if (a.isConnected || a.connectionStatus === 'CONNECTED') {
+                actionBtn = `<button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-emerald-100 text-emerald-700 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest border border-emerald-200"><i class="fa-solid fa-check-double mr-1"></i> Connected</button>`;
+            } else if (a.connectionStatus === 'PENDING_SENT' || a.connectionStatus === 'PENDING_RECEIVED') {
+                actionBtn = `<button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-amber-100 text-amber-800 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest border border-amber-200"><i class="fa-solid fa-clock mr-1"></i> Request Pending</button>`;
+            } else {
+                actionBtn = `<button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-rinobaBlue hover:bg-blue-900 text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors"><i class="fa-solid fa-user-plus mr-1"></i> View &amp; Connect</button>`;
+            }
+        }
+
         return `
         <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm hover:shadow-xl transition-all flex flex-col text-center">
             <img src="${cleanText(img)}" alt="${cleanText(a.name)}" class="w-24 h-24 rounded-full object-cover mx-auto border-4 border-slate-100 shadow mb-4 bg-white">
             <h3 class="text-base font-black text-slate-900 uppercase truncate">${cleanText(a.name)}</h3>
-            <span class="bg-blue-50 text-rinobaBlue border border-blue-100 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest mx-auto my-2">${cleanText(a.set)}</span>
-            <p class="text-xs font-bold text-slate-600 truncate">${cleanText(a.role || a.profession)}</p>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 mb-5"><i class="fa-solid fa-location-dot text-rinobaGold mr-1"></i> ${cleanText(a.state)}</p>
-            <button type="button" data-dir-idx="${idx}" class="mt-auto w-full bg-slate-900 hover:bg-rinobaBlue text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors">View Profile</button>
+            <span class="bg-blue-50 text-rinobaBlue border border-blue-100 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest mx-auto my-2">${cleanText(a.set || a.classSet)}</span>
+            <p class="text-xs font-bold text-slate-600 truncate">${cleanText(a.role || a.jobTitle || a.profession)}</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 mb-5"><i class="fa-solid fa-location-dot text-rinobaGold mr-1"></i> ${cleanText(a.state || a.stateOfResidence)}</p>
+            ${actionBtn}
         </div>`;
     }).join('');
 
     grid.querySelectorAll('[data-dir-idx]').forEach(btn => {
         btn.addEventListener('click', () => {
             const member = directoryCache[parseInt(btn.getAttribute('data-dir-idx'), 10)];
-            if (member) openDirectoryProfileModal(member);
+            if (member) openDirectoryProfileModal(member, isVerifiedAlumnus);
         });
     });
 }
 
-function openDirectoryProfileModal(member) {
+function openDirectoryProfileModal(member, isVerifiedAlumnus) {
     const img = resolveMediaUrl(member.photoUrl, `https://ui-avatars.com/api/?name=${encodeURIComponent(member.name || 'A')}&background=1E3A8A&color=fff`);
     document.getElementById('modImg').src = img;
     document.getElementById('modName').textContent = member.name || 'Alumnus';
     document.getElementById('modNick').textContent = member.nickname || 'N/A';
-    document.getElementById('modSet').textContent = member.set || '';
-    document.getElementById('modJob').textContent = `${member.role || 'Member'} (${member.profession || 'N/A'})`;
+    document.getElementById('modSet').textContent = member.set || member.classSet || '';
+    document.getElementById('modJob').textContent = `${member.role || member.jobTitle || 'Member'} (${member.profession || 'N/A'})`;
     document.getElementById('modQual').textContent = member.qualification || 'N/A';
-    document.getElementById('modLocation').textContent = member.state || 'N/A';
+    document.getElementById('modLocation').textContent = member.state || member.stateOfResidence || 'N/A';
     document.getElementById('modClass').textContent = `${member.gradClass || 'N/A'}${member.prefecture ? ' • ' + member.prefecture : ''}`;
     document.getElementById('modHostel').textContent = member.hostel || 'N/A';
-    document.getElementById('modQuote').textContent = `"${member.quote || 'Proud alumnus of G.U.S.S. Ringim.'}"`;
+    document.getElementById('modQuote').textContent = `"${member.quote || member.testimonial || 'Proud alumnus of G.U.S.S. Ringim.'}"`;
 
     const reqBtn = document.getElementById('btnSendRequest');
+    const lockLabel = reqBtn?.parentElement?.querySelector('span, div, p');
+
     if (reqBtn) {
-        reqBtn.onclick = () => {
-            window.closeProfileModal();
-            openContactLockModal(member.name);
-        };
+        reqBtn.disabled = false;
+
+        if (isVerifiedAlumnus) {
+            if (member.connectionStatus === 'SELF') {
+                if (lockLabel) {
+                    lockLabel.innerHTML = `<i class="fa-solid fa-id-badge text-rinobaBlue mr-1"></i> YOUR VERIFIED PROFILE`;
+                }
+                reqBtn.innerHTML = `<i class="fa-solid fa-pen-to-square mr-2"></i> Edit in Dashboard`;
+                reqBtn.className = "w-full sm:w-auto flex-1 bg-slate-900 hover:bg-rinobaBlue text-white py-4 px-6 rounded-xl text-xs font-black uppercase tracking-widest transition-colors";
+                reqBtn.onclick = () => { window.location.href = '../portals/alumni_dashboard.html'; };
+            } else if (member.isConnected || member.connectionStatus === 'CONNECTED') {
+                if (lockLabel) {
+                    lockLabel.innerHTML = `
+                        <div class="text-left">
+                            <span class="block text-[9px] font-black uppercase tracking-widest text-emerald-600"><i class="fa-solid fa-lock-open mr-1"></i> Contact Unlocked</span>
+                            <span class="block text-xs font-mono font-black text-slate-800 mt-0.5">${cleanText(member.phone || 'N/A')}</span>
+                            <span class="block text-[11px] font-mono font-bold text-rinobaBlue">${cleanText(member.email || 'N/A')}</span>
+                        </div>`;
+                }
+                reqBtn.innerHTML = `<i class="fa-solid fa-check-double mr-2"></i> Connected`;
+                reqBtn.className = "w-full sm:w-auto bg-emerald-100 text-emerald-700 py-3.5 px-6 rounded-xl text-xs font-black uppercase tracking-widest border border-emerald-200 cursor-default";
+                reqBtn.onclick = null;
+            } else if (member.connectionStatus === 'PENDING_SENT' || member.connectionStatus === 'PENDING_RECEIVED') {
+                if (lockLabel) {
+                    lockLabel.innerHTML = `<i class="fa-solid fa-clock text-amber-500 mr-1"></i> AWAITING APPROVAL`;
+                }
+                reqBtn.innerHTML = `<i class="fa-solid fa-hourglass-half mr-2"></i> Request Pending`;
+                reqBtn.className = "w-full sm:w-auto flex-1 bg-amber-100 text-amber-800 py-4 px-6 rounded-xl text-xs font-black uppercase tracking-widest border border-amber-300 cursor-default";
+                reqBtn.onclick = null;
+            } else {
+                if (lockLabel) {
+                    lockLabel.innerHTML = `<i class="fa-solid fa-lock text-slate-400 mr-1"></i> CONTACT DETAILS LOCKED`;
+                }
+                reqBtn.innerHTML = `<i class="fa-solid fa-user-plus mr-2"></i> Request Connection`;
+                reqBtn.className = "w-full sm:w-auto flex-1 bg-rinobaBlue hover:bg-blue-900 text-white py-4 px-6 rounded-xl text-xs font-black uppercase tracking-widest shadow-md transition-colors";
+                reqBtn.onclick = async () => {
+                    const ogText = reqBtn.innerHTML;
+                    reqBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Sending...`;
+                    reqBtn.disabled = true;
+                    try {
+                        const session = getActiveAlumniSession();
+                        const res = await fetch(`${ALUMNI_ENV.API_BASE_URL}/api/alumni/connect/request?targetId=${encodeURIComponent(member.id)}`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${session?.token || ''}`,
+                                'ngrok-skip-browser-warning': 'true'
+                            }
+                        });
+                        const errData = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(errData.message || errData.error || "Failed to send request.");
+
+                        member.connectionStatus = 'PENDING_SENT';
+                        renderDirectoryCards(directoryCache, true);
+                        openDirectoryProfileModal(member, true);
+
+                        if (window.Swal) {
+                            Swal.fire('Request Sent', `Your connection request has been sent to ${member.name}. You will be notified once they approve.`, 'success');
+                        }
+                    } catch (e) {
+                        if (window.Swal) Swal.fire('Notice', e.message, 'info');
+                        reqBtn.innerHTML = ogText;
+                        reqBtn.disabled = false;
+                    }
+                };
+            }
+        } else {
+            if (lockLabel) {
+                lockLabel.innerHTML = `<i class="fa-solid fa-lock text-slate-400 mr-1"></i> CONTACT DETAILS LOCKED`;
+            }
+            reqBtn.innerHTML = `<i class="fa-solid fa-lock mr-2"></i> Login to Connect`;
+            reqBtn.className = "w-full sm:w-auto flex-1 bg-slate-900 hover:bg-rinobaBlue text-white py-4 px-6 rounded-xl text-xs font-black uppercase tracking-widest shadow-md transition-colors";
+            reqBtn.onclick = () => {
+                localStorage.setItem('rinoba_pending_connect_id', member.id);
+                window.closeProfileModal();
+                openContactLockModal(member.name);
+            };
+        }
     }
 
     document.getElementById('profileDetailModal')?.classList.remove('hidden');
@@ -328,6 +510,12 @@ function openContactLockModal(targetName) {
     const modal = document.getElementById('contactLockModal');
     const content = document.getElementById('contactModalContent');
     if (!modal || !content) return;
+
+    // Ensure login link inside contactLockModal carries ?returnTo=directory
+    modal.querySelectorAll('a[href*="alumni_login.html"]').forEach(a => {
+        a.href = '../portals/alumni_login.html?returnTo=directory';
+    });
+
     modal.classList.remove('hidden');
     requestAnimationFrame(() => content.classList.remove('scale-95', 'opacity-0'));
 }
