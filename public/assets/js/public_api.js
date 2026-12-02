@@ -1,7 +1,7 @@
 export const PUBLIC_ENV = {
     isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
     get API_BASE_URL() {
-        return this.isDev ? 'http://127.0.0.1:8080' : 'https://152.70.5.104.sslip.io';
+        return this.isDev ? 'http://127.0.0.1:8080' : 'https://guss-ringim-api.duckdns.org';
     }
 };
 

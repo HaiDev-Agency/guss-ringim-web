@@ -4,7 +4,7 @@ export const ENV = {
     get API_BASE_URL() {
         if (this.isDev) return 'http://127.0.0.1:8080';
         // Points Vercel & Production directly to your OCI Server over HTTPS
-        return 'https://152.70.5.104.sslip.io';
+        return 'https://guss-ringim-api.duckdns.org';
     }
 };
 
