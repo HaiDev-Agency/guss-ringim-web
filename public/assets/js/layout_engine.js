@@ -297,7 +297,7 @@ function buildFooterHtml() {
                     <li class="flex items-start gap-3"><i class="fa-solid fa-location-dot mt-1 text-gussGold text-sm shrink-0"></i> <span>P.O Box 075, Ringim, <br>Jigawa State, Nigeria.</span></li>
                     <li class="flex items-center gap-3"><i class="fa-solid fa-phone text-gussGreen text-sm shrink-0"></i> <span>Tel: +234 (080) 8000 0000</span></li>
                     <li class="flex items-center gap-3"><i class="fa-solid fa-envelope text-blue-400 text-sm shrink-0"></i> <a href="mailto:info@gussringim.sch.ng" class="hover:text-white transition-colors">info@gussringim.sch.ng</a></li>
-                    <li class="pt-2"><a href="https://www.google.com/maps/search/?api=1&query=Government+Unity+Secondary+School+Ringim+Jigawa+State" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg transition-colors border border-slate-700 font-bold uppercase tracking-widest text-[10px]"><i class="fa-solid fa-map-location-dot"></i> GUSS on Map</a></li>
+                    <li class="pt-2"><a href="https://maps.app.goo.gl/dC7RH8rf3fZvZo79A" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg transition-colors border border-slate-700 font-bold uppercase tracking-widest text-[10px]"><i class="fa-solid fa-map-location-dot"></i> GUSS on Map</a></li>
                 </ul>
             </div>
         </div>

@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /public/
+Allow: /alumni/
+Allow: /portals/application.html
+Allow: /portals/verify.html
+Allow: /portals/alumni_registration.html
+Allow: /portals/alumni_login.html
+Allow: /portals/student_portal.html
+
+Disallow: /portals/director_terminal.html
+Disallow: /portals/ict_registry.html
+Disallow: /portals/bursary_terminal.html
+Disallow: /portals/admission_officer.html
+Disallow: /portals/chief_examiner.html
+Disallow: /portals/dd_academics.html
+Disallow: /portals/dd_admin.html
+Disallow: /portals/web_admin.html
+Disallow: /portals/cso_terminal.html
+Disallow: /portals/form_master.html
+Disallow: /portals/house_master.html
+Disallow: /portals/teacher_grading.html
+Disallow: /portals/staff_portal.html
+Disallow: /portals/staff_login.html
+Disallow: /portals/alumni_dashboard.html
+
+Sitemap: https://guss-ringim-web.vercel.app/sitemap.xml

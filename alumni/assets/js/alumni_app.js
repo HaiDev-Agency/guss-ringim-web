@@ -150,7 +150,7 @@ function mountRinobaLayout() {
     <nav class="glass-nav fixed w-full top-0 z-50 border-b border-slate-200 shadow-sm transition-all duration-300">
         <div class="max-w-[1400px] mx-auto px-4 py-3 flex justify-between items-center">
             <a href="index.html" class="flex items-center gap-3">
-                <img src="assets/images/RINOBA-Regtangle-Logo.png" alt="RINOBA Logo" class="h-10 sm:h-12 w-auto">
+                <img src="assets/images/RINOBA-Regtangle-Logo.jpg" alt="RINOBA Logo" class="h-10 sm:h-12 w-auto">
             </a>
             <div class="hidden lg:flex items-center gap-8 font-bold text-xs uppercase tracking-wider text-slate-600">
                 ${desktopLinksHtml}

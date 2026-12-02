@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+
+    <!-- ===================================================== -->
+    <!-- 1. PRIMARY INSTITUTIONAL LANDING & CORE PAGES         -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/index.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>1.0</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/history.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/anthems.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>yearly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/testimonials.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/faqs.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/gallery.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/pta.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/discipline.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+
+    <!-- ===================================================== -->
+    <!-- 2. EXECUTIVE DIRECTORATE & ADMINISTRATION PAGES       -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/web_director.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/web_dd_admin.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/web_dd_academics.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/web_bursary.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+
+    <!-- ===================================================== -->
+    <!-- 3. ACADEMIC SECTIONS & CAMPUS FACILITIES              -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/primary.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/secondary.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/islamiyyah.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/campus.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/library.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/laboratories.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/offices.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+
+    <!-- ===================================================== -->
+    <!-- 4. NEWSROOM, EVENTS & CAMPUS LIFE                     -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/news_room.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/events.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/leaderships.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/unions.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/clubs.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/sports.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/accommodations.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/religion.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/clinic.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/visiting.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/public/security.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.6</priority>
+    </url>
+
+    <!-- ===================================================== -->
+    <!-- 5. RINOBA ALUMNI ASSOCIATION PUBLIC PORTAL            -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/alumni/index.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/alumni/about.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/alumni/directory.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/alumni/leadership.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/alumni/events.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.8</priority>
+    </url>
+
+    <!-- ===================================================== -->
+    <!-- 6. PUBLIC ADMISSIONS, VERIFICATION & LOGIN GATEWAYS   -->
+    <!-- ===================================================== -->
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/portals/application.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/portals/verify.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/portals/alumni_registration.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/portals/alumni_login.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    <url>
+        <loc>https://guss-ringim-web.vercel.app/portals/student_portal.html</loc>
+        <lastmod>2026-12-02</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.7</priority>
+    </url>
+</urlset>
