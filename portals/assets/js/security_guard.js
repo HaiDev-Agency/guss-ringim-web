@@ -55,7 +55,7 @@ export const PORTAL_ROUTING_MATRIX = {
     const isStudentPortal = currentPage.includes('student_portal.html');
 
     if (!token || !userRole) {
-        if (isStaffPortal || isAlumniPortal || isStudentPortal) performLogout();
+        performLogout(true);
         return;
     }
 
@@ -157,23 +157,24 @@ window.executeSystemLogout = async function () {
     }
 };
 
-function performLogout() {
+function performLogout(includeReturnUrl = false) {
     const role = sessionStorage.getItem('guss_user_role');
-    const isAlumni = role === 'ROLE_ALUMNUS' || window.location.pathname.toLowerCase().includes('alumni_');
-    const isStudent = role === 'ROLE_STUDENT' || role === 'ROLE_APPLICANT' || window.location.pathname.toLowerCase().includes('student_portal');
+    const currentPath = window.location.pathname;
+    const currentFull = currentPath + window.location.search;
+    const isAlumni = role === 'ROLE_ALUMNUS' || currentPath.toLowerCase().includes('alumni');
+    const isStudent = role === 'ROLE_STUDENT' || role === 'ROLE_APPLICANT' || currentPath.toLowerCase().includes('student');
 
     clearAllSessionStorage();
-    localStorage.removeItem('rinoba_access_token');
-    localStorage.removeItem('rinoba_session_profile');
-    localStorage.removeItem('rinoba_pending_connect_id');
     document.documentElement.innerHTML = '<body style="background:#0b1120;"></body>';
 
+    const returnQuery = includeReturnUrl ? `?ReturnUrl=${encodeURIComponent(currentFull)}` : '';
+
     if (isAlumni) {
-        window.location.replace('alumni_login.html');
+        window.location.replace(resolvePortalRoute('alumni_login.html') + returnQuery);
     } else if (isStudent) {
-        window.location.replace('application.html');
+        window.location.replace(resolvePortalRoute('application.html') + returnQuery);
     } else {
-        window.location.replace('staff_login.html');
+        window.location.replace(resolvePortalRoute('staff_login.html') + returnQuery);
     }
 }
 

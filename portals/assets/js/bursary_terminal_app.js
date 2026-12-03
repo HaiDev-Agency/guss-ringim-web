@@ -106,8 +106,18 @@ window.toggleRefBankDetails = function (method) {
 };
 
 window.executeOmniSearch = async function () {
-    const input = document.getElementById('omniSearchInput').value.trim();
+    const inputEl = document.getElementById('omniSearchInput');
+    const input = inputEl ? inputEl.value.trim() : '';
     const resultsBox = document.getElementById('omniSearchResults');
+    if (!resultsBox) return;
+
+    // Unlock parent card overflow so dropdown floats above the table below without clipping
+    const parentCard = resultsBox.closest('.overflow-hidden');
+    if (parentCard) {
+        parentCard.classList.remove('overflow-hidden');
+        parentCard.classList.add('overflow-visible', 'z-40');
+    }
+    resultsBox.className = "absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl shadow-2xl border-2 border-slate-200 max-h-80 overflow-y-auto z-[120]";
 
     if (input.length < 3) {
         resultsBox.classList.add('hidden');
@@ -115,29 +125,30 @@ window.executeOmniSearch = async function () {
     }
 
     resultsBox.classList.remove('hidden');
-    resultsBox.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 font-bold"><i class="fa-solid fa-spinner fa-spin"></i> Searching Vault...</div>`;
+    resultsBox.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Searching Vault...</div>`;
 
     try {
         const results = await ApiGateway.get(`/bursary/omnisearch?query=${encodeURIComponent(input)}`);
         if (!results || results.length === 0) {
-            resultsBox.innerHTML = `<div class="p-4 text-center text-xs text-red-400 font-bold">No financial records found.</div>`;
+            resultsBox.innerHTML = `<div class="p-4 text-center text-xs text-red-500 font-bold">No financial records found.</div>`;
             return;
         }
 
         resultsBox.innerHTML = results.map(r => {
-            let icon = r.type.includes('INFLOW') ? 'fa-arrow-down text-emerald-500 bg-emerald-50' : 'fa-arrow-up text-rose-500 bg-rose-50';
+            const isInflow = r.type.includes('INFLOW');
+            const icon = isInflow ? 'fa-arrow-down text-emerald-600 bg-emerald-50' : 'fa-arrow-up text-rose-600 bg-rose-50';
             return `
-            <div class="flex items-center justify-between p-3 border-b border-slate-100 hover:bg-slate-50 cursor-pointer transition-colors" onclick="printDocument('${r.type}', '${r.reference}')">
-                <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center ${icon}"><i class="fa-solid ${icon.split(' ')[0]}"></i></div>
-                    <div>
-                        <p class="text-xs font-black text-slate-800 uppercase">${DOMPurify.sanitize(r.name)}</p>
-                        <p class="text-[9px] font-mono text-slate-500">${DOMPurify.sanitize(r.reference)} • ${DOMPurify.sanitize(r.status)}</p>
+            <div class="flex items-center justify-between p-3.5 border-b border-slate-100 hover:bg-slate-50 cursor-pointer transition-colors" onclick="printDocument('${r.type}', '${DOMPurify.sanitize(r.reference)}')">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${icon}"><i class="fa-solid ${icon.split(' ')[0]}"></i></div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-slate-800 uppercase truncate">${DOMPurify.sanitize(r.name)}</p>
+                        <p class="text-[10px] font-mono text-slate-500">${DOMPurify.sanitize(r.reference)} • <span class="font-bold text-gussNavy">${DOMPurify.sanitize(r.status)}</span></p>
                     </div>
                 </div>
-                <div class="text-right">
-                    <p class="text-sm font-black text-gussNavy">₦${Number(r.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</p>
-                    <p class="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Print PDF</p>
+                <div class="text-right shrink-0 ml-3">
+                    <p class="text-sm font-black text-gussNavy font-mono">₦${Number(r.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</p>
+                    <p class="text-[9px] font-black text-blue-600 uppercase tracking-widest"><i class="fa-solid fa-print mr-1"></i> Print PDF</p>
                 </div>
             </div>`;
         }).join('');
@@ -146,23 +157,36 @@ window.executeOmniSearch = async function () {
     }
 };
 
-window.printDocument = async function (type, reference) {
-    const btn = window.event ? window.event.currentTarget : null;
-    if (btn) btn.style.opacity = '0.5';
+const bursaryTextCache = new Map();
 
+window.viewBursaryFullText = function (key, title) {
+    const text = bursaryTextCache.get(key) || '';
+    Swal.fire({
+        title: title || 'Full Details',
+        html: `<div class="text-left text-xs text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl border border-slate-200">${DOMPurify.sanitize(text)}</div>`,
+        confirmButtonColor: '#0F172A'
+    });
+};
+
+window.printDocument = async function (type, reference) {
     try {
-        const endpoint = type.includes('INFLOW')
-            ? `/bursary/receipt/${encodeURIComponent(reference)}`
-            : `/bursary/expenditure-voucher?voucherNo=${encodeURIComponent(reference)}`;
+        let endpoint;
+        if (type === 'REFUND_VOUCHER') {
+            endpoint = `/bursary/refund-voucher/${encodeURIComponent(reference)}`;
+        } else if (type === 'STUDENT_STATEMENT') {
+            endpoint = `/bursary/student-statement?admNo=${encodeURIComponent(reference)}`;
+        } else if (type.includes('INFLOW')) {
+            endpoint = `/bursary/receipt/${encodeURIComponent(reference)}`;
+        } else {
+            endpoint = `/bursary/expenditure-voucher?voucherNo=${encodeURIComponent(reference)}`;
+        }
         const blob = await ApiGateway.getBlob(endpoint);
         if (blob) {
             const url = window.URL.createObjectURL(blob);
             window.open(url, '_blank');
         }
     } catch (e) {
-        Swal.fire('Error', e.message || 'Document generation failed.', 'error');
-    } finally {
-        if (btn) btn.style.opacity = '1';
+        Swal.fire('PDF Error', e.message || 'Document generation failed.', 'error');
     }
 };
 
@@ -702,17 +726,19 @@ window.renderAuditLedger = function () {
         else if (st === 'FAILED' || st === 'VOIDED') badge = `<span class="bg-slate-200 text-slate-700 px-2 py-1 rounded text-[9px] font-black uppercase">${safeText(st)}</span>`;
 
         const refundable = Math.max(0, Number(rec.amount || 0) - Number(rec.refundedAmount || 0));
-        let actionHtml = `<span class="text-[10px] text-slate-400 font-bold uppercase">Closed</span>`;
+        const pdfBtn = `<button onclick="printDocument('INFLOW_RECEIPT', '${safeText(rec.reference)}')" class="bg-slate-100 hover:bg-slate-200 text-gussNavy border border-slate-300 px-2.5 py-1 rounded text-[9px] font-black uppercase mr-1"><i class="fa-solid fa-print mr-1"></i> ${st === 'PENDING' ? 'Invoice' : 'Receipt'}</button>`;
+        let actionHtml = `${pdfBtn}<span class="text-[10px] text-slate-400 font-bold uppercase">Closed</span>`;
 
         if (!isHistorical) {
             if (st === 'PENDING' || st === 'FAILED') {
                 actionHtml = `
+                    ${pdfBtn}
                     <button onclick="syncWithGateway('${safeText(rec.reference)}')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1 rounded text-[9px] font-black uppercase mr-1" title="Query Paystack"><i class="fa-solid fa-rotate mr-1"></i> Sync</button>
                     <button onclick="forceClearManualPayment('${safeText(rec.reference)}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-[9px] font-black uppercase mr-1"><i class="fa-solid fa-check mr-1"></i> Clear</button>
                     <button onclick="voidPendingTransaction('${safeText(rec.reference)}')" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-2 py-1 rounded text-[9px] font-black uppercase"><i class="fa-solid fa-ban"></i></button>
                 `;
             } else if ((st === 'VERIFIED' || st === 'PARTIALLY_REFUNDED') && refundable > 0) {
-                actionHtml = `<button onclick="prefillRefundForm('${safeText(rec.reference)}', ${refundable})" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-3 py-1 rounded text-[9px] font-black uppercase"><i class="fa-solid fa-rotate-left mr-1"></i> Refund</button>`;
+                actionHtml = `${pdfBtn}<button onclick="prefillRefundForm('${safeText(rec.reference)}', ${refundable})" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-3 py-1 rounded text-[9px] font-black uppercase"><i class="fa-solid fa-rotate-left mr-1"></i> Refund</button>`;
             }
         }
 
@@ -782,9 +808,12 @@ window.syncByInputReference = async function () {
 };
 
 window.syncWithGateway = async function (reference) {
+    if (!reference || !reference.toUpperCase().startsWith('GUSS-PAY-')) {
+        return Swal.fire('Invalid Paystack Reference', 'Only online Paystack checkout references (starting with GUSS-PAY-) can be queried against Paystack. For offline deposits or vouchers, use Omni-Search.', 'warning');
+    }
     Swal.fire({ title: 'Querying Paystack Gateway...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
-        const res = await ApiGateway.post(`/bursary/sync-gateway/${encodeURIComponent(reference)}`, {});
+        const res = await ApiGateway.post(`/bursary/sync-gateway?reference=${encodeURIComponent(reference)}`, {});
         await refreshAllTreasuryData();
         window.renderAuditLedger();
         window.renderReconcileQueue();
@@ -1019,6 +1048,13 @@ window.renderExpendituresTable = function () {
         if (isApproved) badge = `<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[9px] font-black uppercase border border-emerald-200">Disbursed</span>`;
         if (isVoid) badge = `<span class="bg-slate-200 text-slate-600 px-2 py-0.5 rounded text-[9px] font-black uppercase">Voided</span>`;
 
+        const descKey = `EXP_${e.id}`;
+        bursaryTextCache.set(descKey, e.description || '');
+        const rawDesc = String(e.description || '');
+        const shortDesc = rawDesc.length > 50
+            ? `${safeText(rawDesc.substring(0, 50))}... <button type="button" onclick="viewBursaryFullText('${descKey}', 'Voucher ${safeText(e.voucherNo)}')" class="text-blue-600 font-black hover:underline ml-1">Read More</button>`
+            : safeText(rawDesc);
+
         const printBtn = `<button onclick="printDocument('OUTFLOW_VOUCHER', '${safeText(e.voucherNo)}')" class="bg-slate-100 hover:bg-slate-200 text-gussNavy border border-slate-300 px-2.5 py-1 rounded text-[9px] font-black uppercase mr-1"><i class="fa-solid fa-print mr-1"></i> PDF</button>`;
         const actionHtml = (!isHistorical && !isVoid)
             ? `${printBtn}<button onclick="voidExpenditureVoucher('${safeText(e.id)}', '${safeText(e.voucherNo)}')" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1 rounded text-[9px] font-black uppercase">Void</button>`
@@ -1028,9 +1064,9 @@ window.renderExpendituresTable = function () {
         <tr class="${isVoid ? 'opacity-50 line-through bg-slate-50' : 'hover:bg-slate-50'} border-b border-slate-100">
             <td class="py-3 px-4 font-mono font-black text-rose-800">${safeText(e.voucherNo)}</td>
             <td class="py-3 px-4 font-mono text-slate-500">${safeText(e.incurredDate)}</td>
-            <td class="py-3 px-4">
+            <td class="py-3 px-4 max-w-xs whitespace-normal">
                 <div class="font-black text-slate-800 uppercase">${safeText(e.beneficiary)}</div>
-                <div class="text-[10px] text-slate-500">${safeText(e.category.replace(/_/g, ' '))} • ${safeText(e.description)}</div>
+                <div class="text-[10px] text-slate-500"><span class="font-bold text-slate-700">${safeText(e.category.replace(/_/g, ' '))}:</span> ${shortDesc}</div>
             </td>
             <td class="py-3 px-4 font-mono font-black text-rose-700">${fmtMoney(e.amount)}</td>
             <td class="py-3 px-4 text-center">${badge}</td>
@@ -1103,7 +1139,15 @@ window.renderRefundsTable = function () {
         return;
     }
 
-    tbody.innerHTML = refundsLedger.map(r => `
+    tbody.innerHTML = refundsLedger.map(r => {
+        const refKey = `REF_${r.id}`;
+        bursaryTextCache.set(refKey, r.reason || '');
+        const rawReason = String(r.reason || '');
+        const shortReason = rawReason.length > 45
+            ? `${safeText(rawReason.substring(0, 45))}... <button type="button" onclick="viewBursaryFullText('${refKey}', 'Refund Reason (${safeText(r.reference)})')" class="text-purple-600 font-black hover:underline ml-1">Read More</button>`
+            : safeText(rawReason);
+
+        return `
         <tr class="hover:bg-slate-50 border-b border-slate-100">
             <td class="py-3 px-3">
                 <div class="font-black text-slate-800 uppercase">${safeText(r.studentName)} (${safeText(r.admNo)})</div>
@@ -1114,13 +1158,14 @@ window.renderRefundsTable = function () {
                 <div class="font-bold text-slate-700">${safeText(r.method)}</div>
                 <div class="text-[9px] font-mono text-slate-400">${safeText(r.recipientAccount)}</div>
             </td>
-            <td class="py-3 px-3 text-slate-600 max-w-xs truncate" title="${safeText(r.reason)}">${safeText(r.reason)}</td>
+            <td class="py-3 px-3 text-slate-600 max-w-xs whitespace-normal text-xs">${shortReason}</td>
             <td class="py-3 px-3 text-right">
                 <div class="font-bold text-slate-700">${safeText(r.processedBy)}</div>
-                <div class="text-[9px] text-slate-400">${new Date(r.processedAt).toLocaleDateString('en-GB')}</div>
+                <div class="text-[9px] text-slate-400 mb-1">${new Date(r.processedAt).toLocaleDateString('en-GB')}</div>
+                <button onclick="printDocument('REFUND_VOUCHER', '${safeText(r.id)}')" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2.5 py-0.5 rounded text-[8px] font-black uppercase"><i class="fa-solid fa-print mr-1"></i> Voucher PDF</button>
             </td>
-        </tr>
-    `).join('');
+        </tr>`;
+    }).join('');
 };
 
 // =========================================================================
@@ -1141,7 +1186,9 @@ window.renderDefaultersMatrix = function () {
             ? `<span class="bg-red-100 text-red-800 px-2.5 py-1 rounded text-[9px] font-black uppercase border border-red-200"><i class="fa-solid fa-lock mr-1"></i> Result Withheld</span>`
             : `<span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded text-[9px] font-black uppercase border border-amber-200">${safeText(d.paymentState)} (Paid: ${fmtMoney(d.paidAmount)})</span>`;
 
-        const actionBtn = isHistorical
+        const stmtBtn = `<button onclick="printDocument('STUDENT_STATEMENT', '${safeText(d.admNo)}')" class="bg-slate-100 hover:bg-slate-200 text-gussNavy border border-slate-300 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase mr-1.5 shadow-sm"><i class="fa-solid fa-file-invoice mr-1"></i> Statement PDF</button>`;
+
+        const holdBtn = isHistorical
             ? `<span class="text-slate-400 text-[10px] font-bold">Sealed</span>`
             : (d.isWithheld
                 ? `<span class="text-[10px] text-red-500 font-black uppercase"><i class="fa-solid fa-shield-halved mr-1"></i> Hold Active</span>`
@@ -1156,7 +1203,7 @@ window.renderDefaultersMatrix = function () {
             <td class="py-3 px-4 text-xs font-bold text-slate-600">${safeText(d.className)}</td>
             <td class="py-3 px-4 font-mono font-black text-red-700">${fmtMoney(d.balanceDue)} <span class="text-[9px] text-slate-400 font-normal">/ ${fmtMoney(d.expectedAmount)}</span></td>
             <td class="py-3 px-4 text-center">${statusBadge}</td>
-            <td class="py-3 px-4 text-right">${actionBtn}</td>
+            <td class="py-3 px-4 text-right">${stmtBtn}${holdBtn}</td>
         </tr>`;
     }).join('');
 };

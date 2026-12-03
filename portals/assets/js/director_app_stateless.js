@@ -1303,6 +1303,30 @@ window.executeExternalDispatch = async function () {
 // =========================================================================
 // TREASURY APPROVALS (MAKER-CHECKER)
 // =========================================================================
+const directorVoucherTextCache = new Map();
+
+window.viewDirectorVoucherText = function (voucherId) {
+    const item = directorVoucherTextCache.get(voucherId);
+    if (!item) return;
+    Swal.fire({
+        title: `Voucher ${DOMPurify.sanitize(item.voucherNo)}`,
+        html: `<div class="text-left text-xs text-slate-700 leading-relaxed p-4 bg-slate-50 rounded-xl border border-slate-200">
+                <p class="font-black text-gussNavy uppercase mb-2">${DOMPurify.sanitize(item.beneficiary)} (${DOMPurify.sanitize(item.category)})</p>
+                <p>${DOMPurify.sanitize(item.description)}</p>
+               </div>`,
+        confirmButtonColor: '#0F172A'
+    });
+};
+
+window.printDirectorVoucherPdf = async function (voucherNo) {
+    try {
+        const blob = await ApiGateway.getBlob(`/bursary/expenditure-voucher?voucherNo=${encodeURIComponent(voucherNo)}`);
+        if (blob) window.open(window.URL.createObjectURL(blob), '_blank');
+    } catch (e) {
+        Swal.fire('Error', e.message || 'Could not generate voucher PDF.', 'error');
+    }
+};
+
 window.loadTreasuryApprovals = async function () {
     const tbody = document.getElementById('treasuryApprovalsBody');
     if (!tbody) return;
@@ -1311,26 +1335,34 @@ window.loadTreasuryApprovals = async function () {
     try {
         const activeContext = SessionManager.getCurrentContextString();
         const exps = await ApiGateway.get(`/bursary/expenditures?session=${encodeURIComponent(activeContext)}`);
-        const pending = exps.filter(e => e.status === 'PENDING_DIRECTOR_APPROVAL');
+        const pending = (exps || []).filter(e => e.status === 'PENDING_DIRECTOR_APPROVAL');
 
         if (pending.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" class="py-12 text-center text-slate-400 font-bold text-xs"><i class="fa-solid fa-check-double text-3xl mb-3 opacity-30 block"></i> No pending disbursement vouchers.</td></tr>`;
             return;
         }
 
+        directorVoucherTextCache.clear();
         const isHistorical = SessionManager.isHistoricalArchiveMode();
         tbody.innerHTML = pending.map(e => {
+            directorVoucherTextCache.set(String(e.id), e);
+            const rawDesc = String(e.description || '');
+            const shortDesc = rawDesc.length > 50
+                ? `${DOMPurify.sanitize(rawDesc.substring(0, 50))}... <button type="button" onclick="window.viewDirectorVoucherText('${DOMPurify.sanitize(String(e.id))}')" class="text-blue-600 font-black hover:underline ml-1">Read More</button>`
+                : DOMPurify.sanitize(rawDesc);
+
+            const pdfBtn = `<button onclick="window.printDirectorVoucherPdf('${DOMPurify.sanitize(e.voucherNo)}')" class="bg-slate-100 hover:bg-slate-200 text-gussNavy border border-slate-300 px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase mr-1 shadow-sm"><i class="fa-solid fa-print"></i> PDF</button>`;
             const actionHtml = isHistorical
-                ? `<span class="text-[10px] text-slate-400 font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
-                : `<button onclick="approveVoucher('${e.id}', '${e.voucherNo}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase mr-1 shadow-sm"><i class="fa-solid fa-check"></i> Approve</button>
+                ? `${pdfBtn}<span class="text-[10px] text-slate-400 font-bold"><i class="fa-solid fa-lock"></i> Sealed</span>`
+                : `${pdfBtn}<button onclick="approveVoucher('${e.id}', '${e.voucherNo}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase mr-1 shadow-sm"><i class="fa-solid fa-check"></i> Approve</button>
                    <button onclick="rejectVoucher('${e.id}', '${e.voucherNo}')" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase shadow-sm"><i class="fa-solid fa-xmark"></i> Reject</button>`;
 
             return `
             <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
                 <td class="py-3 px-4 font-mono font-black text-rose-800">${DOMPurify.sanitize(e.voucherNo)}</td>
-                <td class="py-3 px-4">
+                <td class="py-3 px-4 max-w-xs whitespace-normal">
                     <div class="font-black text-slate-800 uppercase">${DOMPurify.sanitize(e.beneficiary)}</div>
-                    <div class="text-[10px] text-slate-500">${DOMPurify.sanitize(e.category.replace(/_/g, ' '))} • ${DOMPurify.sanitize(e.description)}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5"><span class="font-bold text-slate-700">${DOMPurify.sanitize(e.category.replace(/_/g, ' '))}:</span> ${shortDesc}</div>
                 </td>
                 <td class="py-3 px-4 font-mono font-black text-rose-700">₦${Number(e.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</td>
                 <td class="py-3 px-4 text-[10px] font-bold text-slate-600 uppercase">${DOMPurify.sanitize(e.recordedBy)}</td>

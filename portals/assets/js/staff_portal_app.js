@@ -35,7 +35,7 @@ function initializeStaffProfile() {
     const staffType = sessionStorage.getItem('guss_staff_type') || "Official";
 
     const resolvedPhotoUrl = resolveMediaUrl(rawPhoto, staffName);
-    if (!email) email = `${sessionStaffId.replace(/\//g, '').toLowerCase()}@gussringim.sch.ng`;
+    if (!email) email = `${sessionStaffId.replace(/\//g, '').toLowerCase()}@guss-ringim-web.vercel.app`;
 
     activeStaffProfile = {
         id: sessionStaffId,

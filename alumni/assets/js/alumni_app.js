@@ -4,7 +4,7 @@
 const ALUMNI_ENV = {
     isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
     get API_BASE_URL() {
-        return this.isDev ? 'http://127.0.0.1:8080' : 'https://guss-ringim-api.duckdns.org';
+        return this.isDev ? 'http://127.0.0.1:8080' : window.location.origin;
     }
 };
 
@@ -199,7 +199,7 @@ function mountRinobaLayout() {
                     <h4 class="text-white font-black uppercase tracking-widest text-sm mb-6 flex items-center gap-2"><i class="fa-solid fa-headset text-blue-500"></i> Secretariat</h4>
                     <ul class="space-y-4 text-xs font-medium text-slate-400 leading-relaxed">
                         <li class="flex items-start gap-3"><i class="fa-solid fa-location-dot mt-1 text-rinobaGold text-sm shrink-0"></i> <span>RINOBA Secretariat,<br>G.U.S.S. Ringim Campus.</span></li>
-                        <li class="flex items-center gap-3"><i class="fa-solid fa-envelope text-blue-400 text-sm shrink-0"></i> <a href="mailto:alumni@gussringim.sch.ng" class="hover:text-white transition-colors">alumni@gussringim.sch.ng</a></li>
+                        <li class="flex items-center gap-3"><i class="fa-solid fa-envelope text-blue-400 text-sm shrink-0"></i> <a href="mailto:alumni@guss-ringim-web.vercel.app" class="hover:text-white transition-colors">alumni@guss-ringim-web.vercel.app</a></li>
                         <li class="flex items-center gap-3"><i class="fa-solid fa-phone text-emerald-400 text-sm shrink-0"></i> <span>+234 (0) 800 RINOBA 1</span></li>
                     </ul>
                 </div>

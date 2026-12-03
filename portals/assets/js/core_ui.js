@@ -336,6 +336,14 @@ export const CoreUI = {
             const style = document.createElement('style');
             style.id = 'gussDarkModeStyles';
             style.textContent = `
+                html, body { max-width: 100vw !important; overflow-x: hidden !important; }
+                main > div, .grid > div { min-width: 0 !important; max-width: 100% !important; }
+                #globalTimeMachineWidget { display: flex !important; flex-wrap: wrap !important; justify-content: center !important; }
+                @media (max-width: 768px) {
+                    body > div:first-child { flex-direction: column !important; text-align: center !important; padding: 0.5rem !important; gap: 0.5rem !important; }
+                    body > div:first-child > div { flex-wrap: wrap !important; justify-content: center !important; width: 100% !important; gap: 0.35rem !important; }
+                    header > div { flex-direction: column !important; text-align: center !important; }
+                }
                 html.guss-dark body { background-color: #020617 !important; color: #e2e8f0 !important; }
                 html.guss-dark header, html.guss-dark .bg-white { background-color: #0f172a !important; color: #f1f5f9 !important; border-color: #1e293b !important; }
                 html.guss-dark .bg-slate-50, html.guss-dark .bg-slate-100 { background-color: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }

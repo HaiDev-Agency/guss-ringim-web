@@ -2,9 +2,7 @@ export const ENV = {
     isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
     isStaging: window.location.hostname.includes('vercel.app'),
     get API_BASE_URL() {
-        if (this.isDev) return 'http://127.0.0.1:8080';
-        // Points Vercel & Production directly to your OCI Server over HTTPS
-        return 'https://guss-ringim-api.duckdns.org';
+        return this.isDev ? 'http://127.0.0.1:8080' : window.location.origin;
     }
 };
 
@@ -149,4 +147,47 @@ export function getMultipartAuthHeaders() {
         'Authorization': 'Bearer ' + (sessionStorage.getItem('guss_access_token') || '')
     };
     return headers;
+}
+
+// /Controller/Action URL mapping for all portal HTML files to their semantic routes
+export const SEMANTIC_ROUTE_MAP = {
+    'staff_login.html': '/Account/StaffLogin',
+    'alumni_login.html': '/Account/AlumniLogin',
+    'alumni_registration.html': '/Account/SignUp',
+    'application.html': '/Admissions/Apply',
+    'verify.html': '/Identity/Verify',
+    'student_portal.html': '/Student/Dashboard',
+    'staff_portal.html': '/Staff/Workspace',
+    'director_terminal.html': '/Executive/DirectorNode',
+    'dd_academics.html': '/Executive/AcademicAffairs',
+    'dd_admin.html': '/Executive/Administration',
+    'ict_registry.html': '/Registry/CentralIct',
+    'admission_officer.html': '/Admissions/ScreeningConsole',
+    'bursary_terminal.html': '/Bursary/TreasuryControl',
+    'chief_examiner.html': '/Examinations/ChiefExaminer',
+    'teacher_grading.html': '/Academics/SubjectGrading',
+    'form_master.html': '/Academics/FormMaster',
+    'house_master.html': '/Boarding/HouseWarden',
+    'cso_terminal.html': '/Security/PerimeterCommand',
+    'web_admin.html': '/Governance/WebAdmin',
+    'alumni_dashboard.html': '/Alumni/CommandDashboard'
+};
+
+export function resolvePortalRoute(htmlFile) {
+    if (ENV.isDev) return htmlFile;
+    const cleanFile = String(htmlFile).split('/').pop().split('?')[0];
+    return SEMANTIC_ROUTE_MAP[cleanFile] || htmlFile;
+}
+
+// Rewrite all anchor tags on page load so hovering over links shows /Account/SignUp instead of .html
+if (typeof window !== 'undefined' && !ENV.isDev) {
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('a[href$=".html"]').forEach(a => {
+            const href = a.getAttribute('href');
+            const file = href.split('/').pop();
+            if (SEMANTIC_ROUTE_MAP[file]) {
+                a.setAttribute('href', SEMANTIC_ROUTE_MAP[file]);
+            }
+        });
+    });
 }
