@@ -1,68 +1,14 @@
 {
-  "cleanUrls": true,
+  "cleanUrls": false,
   "trailingSlash": false,
-  "redirects": [
-    { "source": "/portals/staff_login.html", "destination": "/Account/StaffLogin", "permanent": true },
-    { "source": "/portals/alumni_login.html", "destination": "/Account/AlumniLogin", "permanent": true },
-    { "source": "/portals/alumni_registration.html", "destination": "/Account/SignUp", "permanent": true },
-    { "source": "/portals/application.html", "destination": "/Admissions/Apply", "permanent": true },
-    { "source": "/portals/verify.html", "destination": "/Identity/Verify", "permanent": true },
-    { "source": "/portals/student_portal.html", "destination": "/Student/Dashboard", "permanent": true },
-    { "source": "/portals/staff_portal.html", "destination": "/Staff/Workspace", "permanent": true },
-    { "source": "/portals/director_terminal.html", "destination": "/Executive/DirectorNode", "permanent": true },
-    { "source": "/portals/dd_academics.html", "destination": "/Executive/AcademicAffairs", "permanent": true },
-    { "source": "/portals/dd_admin.html", "destination": "/Executive/Administration", "permanent": true },
-    { "source": "/portals/ict_registry.html", "destination": "/Registry/CentralIct", "permanent": true },
-    { "source": "/portals/admission_officer.html", "destination": "/Admissions/ScreeningConsole", "permanent": true },
-    { "source": "/portals/bursary_terminal.html", "destination": "/Bursary/TreasuryControl", "permanent": true },
-    { "source": "/portals/chief_examiner.html", "destination": "/Examinations/ChiefExaminer", "permanent": true },
-    { "source": "/portals/teacher_grading.html", "destination": "/Academics/SubjectGrading", "permanent": true },
-    { "source": "/portals/form_master.html", "destination": "/Academics/FormMaster", "permanent": true },
-    { "source": "/portals/house_master.html", "destination": "/Boarding/HouseWarden", "permanent": true },
-    { "source": "/portals/cso_terminal.html", "destination": "/Security/PerimeterCommand", "permanent": true },
-    { "source": "/portals/web_admin.html", "destination": "/Governance/WebAdmin", "permanent": true },
-    { "source": "/portals/alumni_dashboard.html", "destination": "/Alumni/CommandDashboard", "permanent": true }
-  ],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://guss-ringim-api.duckdns.org/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://guss-ringim-api.duckdns.org/uploads/:path*" },
-
-    { "source": "/Account/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Admissions/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Identity/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Student/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Staff/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Executive/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Registry/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Bursary/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Examinations/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Academics/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Boarding/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Security/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Governance/assets/:path*", "destination": "/portals/assets/:path*" },
-    { "source": "/Alumni/assets/:path*", "destination": "/portals/assets/:path*" },
-
-    { "source": "/Account/StaffLogin", "destination": "/portals/staff_login" },
-    { "source": "/Account/AlumniLogin", "destination": "/portals/alumni_login" },
-    { "source": "/Account/SignUp", "destination": "/portals/alumni_registration" },
-    { "source": "/Admissions/Apply", "destination": "/portals/application" },
-    { "source": "/Identity/Verify", "destination": "/portals/verify" },
-    { "source": "/Student/Dashboard", "destination": "/portals/student_portal" },
-    { "source": "/Staff/Workspace", "destination": "/portals/staff_portal" },
-    { "source": "/Executive/DirectorNode", "destination": "/portals/director_terminal" },
-    { "source": "/Executive/AcademicAffairs", "destination": "/portals/dd_academics" },
-    { "source": "/Executive/Administration", "destination": "/portals/dd_admin" },
-    { "source": "/Registry/CentralIct", "destination": "/portals/ict_registry" },
-    { "source": "/Admissions/ScreeningConsole", "destination": "/portals/admission_officer" },
-    { "source": "/Bursary/TreasuryControl", "destination": "/portals/bursary_terminal" },
-    { "source": "/Examinations/ChiefExaminer", "destination": "/portals/chief_examiner" },
-    { "source": "/Academics/SubjectGrading", "destination": "/portals/teacher_grading" },
-    { "source": "/Academics/FormMaster", "destination": "/portals/form_master" },
-    { "source": "/Boarding/HouseWarden", "destination": "/portals/house_master" },
-    { "source": "/Security/PerimeterCommand", "destination": "/portals/cso_terminal" },
-    { "source": "/Governance/WebAdmin", "destination": "/portals/web_admin" },
-    { "source": "/Alumni/CommandDashboard", "destination": "/portals/alumni_dashboard" },
-
-    { "source": "/", "destination": "/public/index" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://guss-ringim-api.duckdns.org/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://guss-ringim-api.duckdns.org/uploads/:path*"
+    }
   ]
 }

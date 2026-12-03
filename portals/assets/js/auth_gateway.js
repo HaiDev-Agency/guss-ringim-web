@@ -50,16 +50,8 @@ async function executeLoginProtocol(e) {
         }
 
         // 2. Strict Unconditional Routing Matrix
-        const params = new URLSearchParams(window.location.search);
-        const returnUrl = params.get('ReturnUrl');
-        // Prevent Open Redirects: only allow internal relative paths starting with '/'
-        if (returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//')) {
-            window.location.replace(returnUrl);
-            return;
-        }
-
         const targetPortal = PORTAL_ROUTING_MATRIX[data.role] || 'staff_portal.html';
-        window.location.replace(typeof resolvePortalRoute === 'function' ? resolvePortalRoute(targetPortal) : targetPortal);
+        window.location.replace(targetPortal);
 
     } catch (error) {
         console.error("Gateway Error:", error);

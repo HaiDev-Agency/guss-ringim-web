@@ -149,8 +149,10 @@ export function getMultipartAuthHeaders() {
     return headers;
 }
 
-// /Controller/Action URL mapping for all portal HTML files to their semantic routes
-export const SEMANTIC_ROUTE_MAP = {
+// ============================================================================
+// ENTERPRISE URL MASKING ENGINE (Works on Vercel & Localhost)
+// ============================================================================
+const SEMANTIC_ROUTE_MAP = {
     'staff_login.html': '/Account/StaffLogin',
     'alumni_login.html': '/Account/AlumniLogin',
     'alumni_registration.html': '/Account/SignUp',
@@ -174,20 +176,55 @@ export const SEMANTIC_ROUTE_MAP = {
 };
 
 export function resolvePortalRoute(htmlFile) {
-    if (ENV.isDev) return htmlFile;
     const cleanFile = String(htmlFile).split('/').pop().split('?')[0];
     return SEMANTIC_ROUTE_MAP[cleanFile] || htmlFile;
 }
 
-// Rewrite all anchor tags on page load so hovering over links shows /Account/SignUp instead of .html
-if (typeof window !== 'undefined' && !ENV.isDev) {
-    document.addEventListener('DOMContentLoaded', () => {
-        document.querySelectorAll('a[href$=".html"]').forEach(a => {
-            const href = a.getAttribute('href');
-            const file = href.split('/').pop();
-            if (SEMANTIC_ROUTE_MAP[file]) {
-                a.setAttribute('href', SEMANTIC_ROUTE_MAP[file]);
-            }
-        });
+if (typeof window !== 'undefined') {
+    window.resolvePortalRoute = resolvePortalRoute;
+
+    // 1. Mask the URL immediately on page load
+    const currentFile = window.location.pathname.split('/').pop();
+    if (currentFile && currentFile.endsWith('.html')) {
+        let cleanPath = window.location.pathname;
+
+        // If it's a portal file, use the semantic route
+        if (SEMANTIC_ROUTE_MAP[currentFile]) {
+            cleanPath = SEMANTIC_ROUTE_MAP[currentFile];
+        } else {
+            // Otherwise, just strip the .html extension
+            cleanPath = window.location.pathname.replace(/\.html$/, '');
+        }
+
+        // Preserve query parameters (like ?ReturnUrl=)
+        cleanPath += window.location.search + window.location.hash;
+        window.history.replaceState({}, document.title, cleanPath);
+    }
+
+    // 2. Intercept all link clicks to maintain the illusion
+    document.addEventListener('click', (e) => {
+        const link = e.target.closest('a');
+        if (!link) return;
+
+        const href = link.getAttribute('href');
+        // Ignore external links, anchors, and javascript links
+        if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript') || href.startsWith('mailto') || href.startsWith('tel')) return;
+
+        e.preventDefault();
+
+        const targetFile = href.split('/').pop().split('?')[0];
+        let maskedUrl = href;
+
+        if (SEMANTIC_ROUTE_MAP[targetFile]) {
+            maskedUrl = SEMANTIC_ROUTE_MAP[targetFile];
+        } else if (href.endsWith('.html')) {
+            maskedUrl = href.replace(/\.html$/, '');
+        }
+
+        // Push the clean URL to the address bar
+        window.history.pushState({}, '', maskedUrl);
+
+        // Actually navigate to the real HTML file
+        window.location.replace(href);
     });
 }
