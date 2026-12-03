@@ -1375,23 +1375,28 @@ window.loadTreasuryApprovals = async function () {
 };
 
 window.approveVoucher = async function (id, voucherNo) {
-    const { value: formVals } = await Swal.fire({
+    const authRes = await Swal.fire({
         title: `Approve Voucher ${voucherNo}`,
-        html: `<input id="swalApproveNotes" class="w-full p-3 border rounded-xl text-xs mb-3" placeholder="Director Remarks (Optional)"><input id="swalApprovePass" type="password" class="w-full p-3 border rounded-xl text-xs" placeholder="Director Password">`,
-        showCancelButton: true, confirmButtonText: 'Authorize Disbursement', confirmButtonColor: '#10b981',
-        preConfirm: () => {
-            const pass = document.getElementById('swalApprovePass').value;
-            if (!pass) { Swal.showValidationMessage('Password required.'); return false; }
-            return { remarks: document.getElementById('swalApproveNotes').value, pass };
-        }
+        html: `Authorize immediate treasury disbursement for <b>${DOMPurify.sanitize(voucherNo)}</b>?<br><br>Enter Executive Director Password:`,
+        input: 'password',
+        inputAttributes: { autocapitalize: 'off', autocorrect: 'off' },
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Authorize Disbursement',
+        confirmButtonColor: '#10b981'
     });
-    if (!formVals) return;
+    if (!authRes.isConfirmed || !authRes.value) return;
 
     try {
-        await ApiGateway.post(`/bursary/expenditures/${id}/approve`, { remarks: formVals.remarks, adminPassword: formVals.pass });
-        Swal.fire('Disbursed', 'Voucher officially approved.', 'success');
+        await ApiGateway.post(`/bursary/expenditures/${id}/approve`, {
+            remarks: null,
+            adminPassword: authRes.value
+        });
+        Swal.fire('Disbursed', 'Voucher officially approved and stamped.', 'success');
         window.loadTreasuryApprovals();
-    } catch (e) { Swal.fire('Error', e.message, 'error'); }
+    } catch (e) {
+        Swal.fire('Error', e.message, 'error');
+    }
 };
 
 window.rejectVoucher = async function (id, voucherNo) {
