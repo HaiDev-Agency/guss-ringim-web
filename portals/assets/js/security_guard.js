@@ -85,17 +85,21 @@ export const PORTAL_ROUTING_MATRIX = {
         return;
     }
 
-    // 3. Executive & Statutory Portal Access Matrix
+    // 3. Strict 1:1 Executive, Statutory & Operational Portal Access Matrix
     const accessMatrix = {
         'director_terminal.html': ['ROLE_DIRECTOR'],
-        'dd_academics.html': ['ROLE_DEPUTY_DIR_ACADEMICS', 'ROLE_DIRECTOR'],
-        'dd_admin.html': ['ROLE_DEPUTY_DIR_ADMIN', 'ROLE_DIRECTOR'],
-        'ict_registry.html': ['ROLE_ICT_ADMIN', 'ROLE_DIRECTOR'],
-        'admission_officer.html': ['ROLE_ADMISSIONS_OFFICER', 'ROLE_DIRECTOR', 'ROLE_ICT_ADMIN'],
-        'bursary_terminal.html': ['ROLE_BURSAR', 'ROLE_DIRECTOR', 'ROLE_ICT_ADMIN'],
-        'chief_examiner.html': ['ROLE_CHIEF_EXAMINER', 'ROLE_DIRECTOR'],
-        'cso_terminal.html': ['ROLE_CSO', 'ROLE_DIRECTOR', 'ROLE_DEPUTY_DIR_ADMIN'],
-        'web_admin.html': ['ROLE_WEB_ADMIN', 'ROLE_DIRECTOR', 'ROLE_ICT_ADMIN'],
+        'dd_academics.html': ['ROLE_DEPUTY_DIR_ACADEMICS'],
+        'dd_admin.html': ['ROLE_DEPUTY_DIR_ADMIN'],
+        'ict_registry.html': ['ROLE_ICT_ADMIN'],
+        'admission_officer.html': ['ROLE_ADMISSIONS_OFFICER'],
+        'bursary_terminal.html': ['ROLE_BURSAR'],
+        'chief_examiner.html': ['ROLE_CHIEF_EXAMINER'],
+        'cso_terminal.html': ['ROLE_CSO'],
+        'web_admin.html': ['ROLE_WEB_ADMIN'],
+        'library_terminal.html': ['ROLE_LIBRARY_MASTER'],
+        'form_master.html': ['FORM_MASTER'],
+        'teacher_grading.html': ['SUBJECT_TEACHER', 'SUBSTITUTE_TEACHER'],
+        'house_master.html': ['HOUSE_WARDEN', 'ROLE_HOUSE_WARDEN'],
         'alumni_dashboard.html': ['ROLE_ALUMNUS'],
         'student_portal.html': ['ROLE_STUDENT']
     };
